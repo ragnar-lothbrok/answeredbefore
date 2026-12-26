@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Fill a new security questionnaire from answers you have already given, in the browser, with matches you can check.",
+  "homepage": "https://ragnar-lothbrok.github.io/answeredbefore/",
   "license": "MIT",
   "type": "module",
   "author": "Raghunandan Gupta",
