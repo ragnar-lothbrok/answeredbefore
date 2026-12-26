@@ -1,0 +1,14 @@
+Ref,Security question,Response,Date
+A1,Do you have a documented incident response plan?,"Yes, tested twice a year.",2026-04-22
+A2,Do you have an external penetration test at least once a year?,Yes. An independent firm tests the product and network each spring. We shared the summary with Quillmark Health.,2026-04-22
+A3,How often do you run vulnerability scans?,Weekly on all hosts.,2026-04-22
+A4,Are critical patches applied within 7 days?,Yes,2026-04-22
+A5,How long do you keep customer data after the contract ends?,"30 days, then it is deleted.",2026-04-22
+A6,Do you maintain a disaster recovery plan?,See above,2026-04-22
+A7,What is your recovery time objective?,4 hours,2026-04-22
+A8,Do you have a current SOC 2 Type 2 report?,"Yes, shared under a confidentiality agreement.",2026-04-22
+A9,Is customer data used to train machine learning models?,No,2026-04-22
+A10,Do you scan source code for security flaws?,"- Yes, on every change
+- Findings block the release",2026-04-22
+A11,Please provide a list of your subprocessors.,The list is on our trust page.,2026-04-22
+A12,Who is responsible for information security in your company?,"The head of security, who reports to the CTO.",2026-04-22

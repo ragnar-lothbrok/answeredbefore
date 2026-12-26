@@ -112,10 +112,20 @@ export function parseSynonyms(source) {
   return { phrases, near, longest, problems };
 }
 
-/** Returns [{ key, text, base }]. `text` is the wording from the question, for showing to people. */
-export function tokenize(text, synonyms) {
+/**
+ * Returns [{ key, text, base, slip }]. `text` is the wording from the question, for showing to people.
+ * `correct` may map a stem to a known one, for spelling slips.
+ */
+export function tokenize(text, synonyms, correct = null) {
   const raw = words(text);
-  const stems = raw.map(stem);
+  const slips = new Set();
+  const stems = raw.map((w, i) => {
+    const s = stem(w);
+    const better = correct && !STOP.has(w) ? correct(s) : s;
+    if (better !== s) slips.add(i);
+    return better;
+  });
+  const slipped = (i, n) => { for (let k = i; k < i + n; k++) if (slips.has(k)) return true; return false; };
   const out = new Map();
   for (let i = 0; i < raw.length;) {
     let taken = 0;
@@ -123,7 +133,7 @@ export function tokenize(text, synonyms) {
       const key = synonyms.phrases.get(stems.slice(i, i + n).join(' '));
       // A one-word synonym that is also a filler word is ignored, or "it" would match "information technology".
       if (key && !(n === 1 && STOP.has(raw[i]))) {
-        if (!out.has(key)) out.set(key, { key, text: raw.slice(i, i + n).join(' '), base: n === 1 && WEAK.has(stems[i]) ? 0.35 : 1 });
+        if (!out.has(key)) out.set(key, { key, text: raw.slice(i, i + n).join(' '), base: n === 1 && WEAK.has(stems[i]) ? 0.35 : 1, slip: slipped(i, n) });
         taken = n;
         break;
       }
@@ -132,7 +142,7 @@ export function tokenize(text, synonyms) {
       const w = raw[i];
       const key = stems[i];
       if (!STOP.has(w) && (w.length > 1 || /\d/.test(w)) && !out.has(key)) {
-        out.set(key, { key, text: w, base: WEAK.has(key) ? 0.35 : 1 });
+        out.set(key, { key, text: w, base: WEAK.has(key) ? 0.35 : 1, slip: slips.has(i) });
       }
       taken = 1;
     }

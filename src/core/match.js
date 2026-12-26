@@ -1,5 +1,5 @@
 // Finds past answers for a new question and says why each one was picked.
-import { tokenize, parseSynonyms, clean } from './text.js';
+import { tokenize, parseSynonyms, clean, words, stem } from './text.js';
 import { findTraps, quantities, sameQuantity } from './traps.js';
 import { monthsBetween } from './dates.js';
 
@@ -38,32 +38,37 @@ export function createMatcher(entries, synonymSource) {
   // Rare words count for more, common ones for less (inverse document frequency, kept between 0.5 and 1.5).
   const weight = (t) => t.base * (0.5 + Math.log(1 + total / (1 + (postings.get(t.key)?.length || 0))) / Math.log(1 + total));
   const docWeight = docs.map((tokens) => tokens.reduce((s, t) => s + weight(t), 0));
-  const vocabulary = [...postings.keys()];
-  const typoCache = new Map();
 
-  function similarKeys(key) {
-    if (typoCache.has(key)) return typoCache.get(key);
-    const out = [];
-    if (postings.has(key)) out.push([key, 1, 'same']);
-    for (const k of synonyms.near.get(key) || []) if (postings.has(k)) out.push([k, RELATED, 'related']);
-    // Only look for typos when the word is not in the library as written.
-    if (!postings.has(key) && key.length >= 5 && !/[=\d]/.test(key)) {
-      const max = key.length >= 8 ? 2 : 1;
-      for (const k of vocabulary) {
-        if (k.length >= 5 && k[0] === key[0] && !/[=\d]/.test(k) && editDistance(key, k, max) <= max) out.push([k, TYPO, 'spelling']);
-      }
+  // Words we know: everything in the library and in the synonym list. Only other words are checked for typos.
+  const known = new Set(entries.flatMap((e) => words(e.question).map(stem)));
+  for (const phrase of synonyms.phrases.keys()) for (const w of phrase.split(' ')) known.add(w);
+  const targets = [...known].filter((w) => w.length >= 5 && !/\d/.test(w));
+  const corrections = new Map();
+  function correct(word) {
+    if (word.length < 5 || /\d/.test(word) || known.has(word)) return word;
+    if (!corrections.has(word)) {
+      const max = word.length >= 8 ? 2 : 1;
+      let best = word; let least = max + 1;
+      for (const w of targets) if (w[0] === word[0]) { const d = editDistance(word, w, max); if (d < least) { least = d; best = w; } }
+      corrections.set(word, best);
     }
-    typoCache.set(key, out);
+    return corrections.get(word);
+  }
+
+  function similarKeys({ key, slip }) {
+    const out = [];
+    if (postings.has(key)) out.push([key, slip ? TYPO : 1, slip ? 'spelling' : 'same']);
+    for (const k of synonyms.near.get(key) || []) if (postings.has(k)) out.push([k, RELATED, 'related']);
     return out;
   }
 
   function search(question, { limit = 5, exclude = -1 } = {}) {
-    const tokens = tokenize(question, synonyms);
+    const tokens = tokenize(question, synonyms, correct);
     const queryWeight = tokens.reduce((s, t) => s + weight(t), 0);
     if (!queryWeight) return [];
     const hits = new Map();
     for (const t of tokens) {
-      for (const [key, sim, how] of similarKeys(t.key)) for (const i of postings.get(key)) {
+      for (const [key, sim, how] of similarKeys(t)) for (const i of postings.get(key)) {
         if (i === exclude) continue;
         if (!hits.has(i)) hits.set(i, { q: new Map(), d: new Map() });
         const h = hits.get(i);
@@ -91,6 +96,8 @@ export function createMatcher(entries, synonymSource) {
         matched: [...h.q.values()].map((m) => ({
           text: m.token.text, how: m.how, with: docs[i].find((t) => t.key === m.key).text,
         })),
+        keyNew: tokens.filter((t) => t.base === 1 && !h.q.has(t.key)).map((t) => t.text),
+        keyPast: docs[i].filter((t) => t.base === 1 && !h.d.has(t.key)).map((t) => t.text),
         onlyNew: tokens.filter((t) => !h.q.has(t.key)).map((t) => t.text),
         onlyPast: docs[i].filter((t) => !h.d.has(t.key)).map((t) => t.text),
       };
@@ -168,7 +175,7 @@ export function answerNotes(entry, { now, maxMonths, watch = [], conflicts = [] 
 }
 
 // These stop an answer from being placed in the box. Old or undated answers are marked but still offered.
-const HOLD = new Set(['pointer', 'conflict', 'watch']);
+const HOLD = new Set(['pointer', 'conflict', 'watch', 'words']);
 
 /**
  * Status is one of:
@@ -191,6 +198,10 @@ export function suggest(matcher, question, options) {
   const suggestions = [...merged.values()].slice(0, 5);
   for (const s of suggestions) {
     s.notes = answerNotes(s.entry, { ...options, conflicts: conflictsOf.get(s.entry) || [] });
+    // "MFA for VPN" and "MFA for email" share most words but are different questions.
+    if (s.keyNew.length && s.keyPast.length && !s.traps.some((t) => t.kind === 'opposite')) {
+      s.notes.unshift({ kind: 'words', why: `Key words differ: "${s.keyNew.join(', ')}" in the new question, "${s.keyPast.join(', ')}" in the past one` });
+    }
   }
   const top = suggestions[0];
   let status = 'none';

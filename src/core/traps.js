@@ -78,7 +78,7 @@ export function sameQuantity(x, y) {
   return x.value === y.value;
 }
 
-const ASKS_FOR_NUMBER = /\bhow (?:often|long|quick|quickly|fast|soon|many|frequent|frequently|much)\b|\bfrequency\b|\bwhat (?:is|are) (?:your|the) .*\b(?:period|timeframe|time frame|timeline|length|sla|rto|rpo|uptime)\b|\bwhat .*\b(?:version|period|timeframe|timeline)\b/;
+const ASKS_FOR_NUMBER = /\bhow (?:often|long|quick|quickly|fast|soon|many|frequent|frequently|much)\b|\bfrequency\b|\bwhat (?:is|are) (?:your|the) .*\b(?:period|timeframe|time frame|timeline|length|sla|rto|rpo|uptime)\b|\bwhat .*\b(?:version|period|timeframe|timeline)\b/i;
 
 function numbers(a, b) {
   const qa = quantities(a); const qb = quantities(b);
@@ -100,17 +100,18 @@ const SCOPES = [
   { terms: { internal: /\b(?:internal(?:ly)?|in house)\b/, external: /\b(?:external(?:ly)?|independent(?:ly)?|outside|third party (?:tests?|firm|auditors?|penetration))\b/ } },
   { terms: { physical: /\bphysical(?:ly)?\b/, logical: /\blogical(?:ly)?\b/ } },
   { terms: { inbound: /\b(?:inbound|incoming)\b/, outbound: /\b(?:outbound|outgoing)\b/ } },
-  { terms: { 'web application': /\bweb app(?:lication)?s?\b/, network: /\bnetworks? (?:penetration|pen|vulnerability)\b|\b(?:tests?|scans?) (?:of|on) (?:your |the )?networks?\b/, 'mobile app': /\bmobile app(?:lication)?s?\b/ } },
+  { terms: { 'web application': /\bweb app(?:lication)?s?\b(?! firewall)/, network: /\bnetworks? (?:penetration|pen|vulnerability)\b|\b(?:tests?|scans?) (?:of|on) (?:your |the )?networks?\b/, 'mobile app': /\bmobile app(?:lication)?s?\b/ } },
   { terms: { 'laptops or workstations': /\b(?:laptops?|workstations?|desktops?|computers?)\b/, servers: /\bservers?\b/, 'phones or mobile devices': /\b(?:phones?|smartphones?|tablets?|mobile devices?)\b/, 'removable media': /\b(?:usb|removable media)\b/, backups: /\b(?:backups?|back(?:ed|ing)? up)\b/, databases: /\bdatabases?\b/ } },
-  { terms: { 'administrators or privileged users': /\b(?:admins?|administrators?|administrative|privileged)\b/, 'all users': /\b(?:all|every) (?:users?|accounts?|staff|employees)\b/ } },
+  { terms: { 'administrators or privileged users': /\b(?:admins?|administrators?|administrative|privileged(?! access management))\b/, 'all users': /\b(?:all|every) (?:users?|accounts?|staff|employees)\b/ } },
   { terms: { 'personal data': /\b(?:pii|personal (?:data|information)|personally identifiable)\b/, 'health data': /\b(?:phi|health (?:data|information)|medical)\b/, 'card data': /\b(?:card ?holder|payment card|credit card)\b/ } },
   { terms: { 'the EU': /\b(?:eu|eea|europe|european)\b/, 'the UK': /\b(?:uk|united kingdom)\b/, 'the US': /\b(?:usa|united states|u\.s)\b/, India: /\bindian?\b/, Australia: /\baustralian?\b/, Canada: /\bcanad(?:a|ian)\b/ } },
   { terms: { joining: /\b(?:onboard\w*|new hires?|joiners?|on hire|upon hire)\b/, leaving: /\b(?:offboard\w*|terminat\w+|leavers?|leaves?|leaving|depart\w*)\b/ } },
-  { terms: { 'an exception': /\b(?:except|excluding|other than|apart from|only)\b/ } },
+  { terms: { 'an exception': /\b(?:except|exclud(?:e|es|ed|ing)|other than|apart from|only)\b/ } },
 ];
 
 function scope(a, b) {
   const why = [];
+  const list = (names) => names.map((n) => `"${n}"`).join(' and ');
   for (const group of SCOPES) {
     if (group.only && !(group.only.test(a) && group.only.test(b))) continue;
     const names = Object.keys(group.terms);
@@ -120,9 +121,9 @@ function scope(a, b) {
     if (group.assume) { if (!sa.length) sa = [group.assume]; if (!sb.length) sb = [group.assume]; }
     const onlyA = sa.filter((n) => !sb.includes(n));
     const onlyB = sb.filter((n) => !sa.includes(n));
-    if (onlyA.length && onlyB.length) why.push(`New question: ${onlyA.join(' and ')}. Past question: ${onlyB.join(' and ')}`);
-    else if (onlyA.length) why.push(`Only the new question covers ${onlyA.join(' and ')}`);
-    else if (onlyB.length) why.push(`Only the past question covers ${onlyB.join(' and ')}`);
+    if (onlyA.length && onlyB.length) why.push(`New question: ${list(onlyA)}. Past question: ${list(onlyB)}`);
+    else if (onlyA.length) why.push(`Only the new question covers ${list(onlyA)}`);
+    else if (onlyB.length) why.push(`Only the past question covers ${list(onlyB)}`);
   }
   return why.join('. ');
 }
