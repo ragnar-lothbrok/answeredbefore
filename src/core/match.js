@@ -36,7 +36,10 @@ export function createMatcher(entries, synonymSource) {
   }));
   const total = Math.max(entries.length, 1);
   // Rare words count for more, common ones for less (inverse document frequency, kept between 0.5 and 1.5).
-  const weight = (t) => t.base * (0.5 + Math.log(1 + total / (1 + (postings.get(t.key)?.length || 0))) / Math.log(1 + total));
+  const rarity = (key) => 0.5 + Math.log(1 + total / (1 + (postings.get(key)?.length || 0))) / Math.log(1 + total);
+  const rarities = new Map([...postings.keys()].map((key) => [key, rarity(key)]));
+  const weight = (t) => t.base * (rarities.get(t.key) ?? rarity(t.key));
+  docs.forEach((tokens) => tokens.forEach((t) => { t.weight = weight(t); }));
   const docWeight = docs.map((tokens) => tokens.reduce((s, t) => s + weight(t), 0));
 
   // Words we know: everything in the library and in the synonym list. Only other words are checked for typos.
@@ -62,7 +65,7 @@ export function createMatcher(entries, synonymSource) {
     return out;
   }
 
-  function search(question, { limit = 5, exclude = -1 } = {}) {
+  function search(question, { limit = 5, exclude = -1, min = 0 } = {}) {
     const tokens = tokenize(question, synonyms, correct);
     const queryWeight = tokens.reduce((s, t) => s + weight(t), 0);
     if (!queryWeight) return [];
@@ -76,12 +79,15 @@ export function createMatcher(entries, synonymSource) {
         if ((h.d.get(key) || 0) < sim) h.d.set(key, sim);
       }
     }
+    for (const t of tokens) t.weight = weight(t);
     const rough = [];
     for (const [i, h] of hits) {
-      let q = 0; for (const m of h.q.values()) q += weight(m.token) * m.sim;
-      let d = 0; for (const t of docs[i]) d += weight(t) * (h.d.get(t.key) || 0);
+      let q = 0; for (const m of h.q.values()) q += m.token.weight * m.sim;
+      if ((2 * q) / (queryWeight + q) < min) continue; // even a perfect other half would not reach the limit
+      let d = 0; for (const t of docs[i]) d += t.weight * (h.d.get(t.key) || 0);
       const a = q / queryWeight; const b = d / docWeight[i];
-      if (a + b > 0) rough.push({ i, h, score: (2 * a * b) / (a + b) });
+      const score = a + b > 0 ? (2 * a * b) / (a + b) : 0;
+      if (score > 0 && score >= min) rough.push({ i, h, score });
     }
     rough.sort((x, y) => y.score - x.score);
     return rough.slice(0, Math.max(limit * 4, 20)).map(({ i, h, score }) => {
@@ -137,8 +143,8 @@ const answerKey = (e) => clean(`${e.answer} | ${e.comment || ''}`);
 export function findConflicts(matcher) {
   const seen = new Set(); const out = [];
   matcher.entries.forEach((entry, i) => {
-    for (const hit of matcher.search(entry.question, { limit: 8, exclude: i })) {
-      if (hit.score < SAME_QUESTION || hit.traps.length) continue;
+    for (const hit of matcher.search(entry.question, { limit: 8, exclude: i, min: SAME_QUESTION })) {
+      if (hit.traps.length) continue;
       const pair = i < hit.index ? `${i}-${hit.index}` : `${hit.index}-${i}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
@@ -186,8 +192,7 @@ const HOLD = new Set(['pointer', 'conflict', 'watch', 'words']);
 export function suggest(matcher, question, options) {
   const conflictsOf = options.conflictIndex || new Map();
   const merged = new Map();
-  for (const hit of matcher.search(question, { limit: 6 })) {
-    if (hit.score < POSSIBLE) continue;
+  for (const hit of matcher.search(question, { limit: 6, min: POSSIBLE })) {
     const key = `${clean(hit.entry.question)}|${answerKey(hit.entry)}`;
     if (merged.has(key)) {
       const kept = merged.get(key);
