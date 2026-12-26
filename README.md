@@ -63,7 +63,7 @@ Answers older than your limit (12 months unless you change it) and answers witho
 
 ## Measured results
 
-I wrote 60 past questions and 108 new ones for an invented company. Of the new ones, 52 were used to adjust the rules and 56 were kept aside. Run `npm run eval` to repeat it, and see [`eval/pairs.mjs`](eval/pairs.mjs) for every question.
+The test set has 60 past questions and 108 new ones for an invented company. Of the new ones, 52 were used to adjust the rules and 56 were kept aside. Run `npm run eval` to repeat it, and see [`eval/pairs.mjs`](eval/pairs.mjs) for every question.
 
 | | Used for tuning | Kept aside |
 | --- | --- | --- |
@@ -76,8 +76,8 @@ I wrote 60 past questions and 108 new ones for an invented company. Of the new o
 
 Please read these with care:
 
-- The set is small and synthetic, and one person wrote the questions, the synonyms and the rules. Real questionnaires will be harder. The kept-aside column is the more honest one.
-- On the first run of the kept-aside questions, one trap was missed ("Is customer data excluded from training...") and its answer was offered as a draft. I then added "excluded" to the scope check, added the "key words differ" check, and fixed bugs in spelling and "how often" questions. So 15 of 15 is no longer a clean test. The count of right answers was 20 of 30 before and after.
+- The set is small and synthetic, and the questions, synonyms and rules were all written for this project, by the same hand. Real questionnaires will be harder. The kept-aside column is the more honest one.
+- On the first run of the kept-aside questions, one trap was missed ("Is customer data excluded from training...") and its answer was offered as a draft. After that, "excluded" was added to the scope check, the "key words differ" check was added, and bugs in spelling and "how often" questions were fixed. So 15 of 15 is no longer a clean test. The count of right answers was 20 of 30 before and after.
 - Many right answers are held for checking instead of drafted: 5 of 26 in the tuning set and 13 of 20 in the other. The tool prefers to ask.
 - Most misses are reworded with words the synonym list does not know, such as "cyber liability cover" for "cyber insurance".
 
@@ -95,7 +95,7 @@ Please read these with care:
 
 ## Other tools
 
-I looked at the README files of these projects in December 2026. All of them do things this page does not, such as reading policy documents or drafting new text.
+Based on the README files of these projects in December 2026. All of them do things this page does not, such as reading policy documents or drafting new text.
 
 | Project | How it works | What you need |
 | --- | --- | --- |
