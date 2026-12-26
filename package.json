@@ -1,0 +1,26 @@
+{
+  "name": "answeredbefore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fill a new security questionnaire from answers you have already given, in the browser, with matches you can check.",
+  "license": "MIT",
+  "type": "module",
+  "author": "Raghunandan Gupta",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ragnar-lothbrok/answeredbefore.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "samples": "node scripts/make-samples.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "eval": "node eval/run.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4"
+  }
+}
