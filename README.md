@@ -1,10 +1,33 @@
 # answeredbefore
 
-Customers keep sending security questionnaires, and most of the questions have been answered before, in a different spreadsheet and in slightly different words. This page finds those past answers, shows you why it picked each one, and fills in the new file with the ones you accept.
+answeredbefore is a web page that fills in a new security questionnaire from the ones you have already answered. It finds the past answers, shows you why it picked each one, and writes the answers you accept into the new file.
+
+It is for security, sales engineering and founding teams who answer customer questionnaires by copying from old spreadsheets, and who cannot or do not want to upload those spreadsheets to an outside service.
 
 **Open it: https://ragnar-lothbrok.github.io/answeredbefore/**
 
 It runs in your browser. There is nothing to install, no account and no AI service.
+
+More to read: [overview and file formats](https://ragnar-lothbrok.github.io/answeredbefore/docs/) (source in [`docs/`](docs)), and the [contribution guide](CONTRIBUTING.md).
+
+## Features
+
+- Reads Excel (.xlsx), CSV and TSV files, several files and sheets at once, and guesses the question, answer, comment and date columns.
+- Suggests up to five past answers for each new question, with the source file, sheet, row, date, a score out of 100 and the words that matched.
+- Knows common synonyms such as MFA and multi-factor authentication. The list can be edited on the page.
+- Holds back look-alike questions: opposite meaning, different numbers, different scope, or one key word swapped.
+- Marks old and undated answers, unfinished answers such as "See above", past answers that disagree, and words on your watch list.
+- Nothing is answered until you accept it.
+- Writes answers into the original .xlsx and changes only the answer and comment cells.
+- Gives your team a second download with a review sheet listing the source and score of each answer.
+- Guards against spreadsheet formula injection in everything it writes.
+- Keeps files in memory only, blocks its own network requests, and works offline as one HTML file.
+
+## Requirements
+
+To use it: a current desktop or mobile browser. It has been checked in Chromium only.
+
+To work on the code: Node.js 20 or newer. Python 3 with openpyxl is needed only to remake the sample files or to run the extra export check.
 
 ## Quick start
 
@@ -106,16 +129,67 @@ Based on the README files of these projects in December 2026. All of them do thi
 
 Choose this page if you want to reuse answers you already wrote, with nothing to install and matches you can check word by word. Choose one of the others if you want new answers drafted from your policies.
 
-## Development
+## Settings
+
+There is no configuration file and there are no environment variables. The settings are on the page, under "Matching settings" in step 1:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Mark answers older than | 12 months | Marks past answers older than this. 0 turns it off |
+| Watch words | none | A past answer that contains one of these is never drafted for you |
+| Words that mean the same | built-in list | The synonym list, one group per line |
+
+Column choices are made per sheet under "Sheets and columns". Settings are not remembered between visits, except inside a session file you download. The [formats page](https://ragnar-lothbrok.github.io/answeredbefore/docs/formats.html) describes the synonym list, the review sheet and the session file.
+
+## Run it yourself
 
 ```
 npm ci
-npm test        # unit tests
-npm run eval    # the measurements above
-npm run build   # writes dist/index.html, the single file
+npm run build
+python3 -m http.server 4387 --bind 127.0.0.1 --directory dist
 ```
 
-The code is plain JavaScript. The only runtime library is [fflate](https://github.com/101arrowz/fflate) (MIT) for zip files. `src/core` has no browser code and `src/ui` has the page. Samples are made by `scripts/make_samples.py`.
+Then open `http://127.0.0.1:4387/`. You can also open `dist/answeredbefore.html` straight from disk. `npm run build` writes the page as a single file, `dist/index.html`, with a copy named `answeredbefore.html`, and puts the samples and docs pages next to it.
+
+## Tests
+
+```
+npm test        # 42 unit tests: file reading, columns, matching, traps, conflicts, age limits, export, formula injection, session files, docs
+npm run eval    # the measurements above
+```
+
+One more check opens exported workbooks with a second library, openpyxl, and compares their layout with the original:
+
+```
+pip install openpyxl==3.1.5
+node test/export-for-check.mjs out
+python3 test/check_export.py out
+```
+
+The same steps run in GitHub Actions on every push, and the page is published from there after they pass. There is no lint or type-check step; the code is plain JavaScript without a compiler.
+
+## Project layout
+
+| Path | What is there |
+| --- | --- |
+| `src/core/` | File reading, matching, trap checks, export and session files. No browser code, so it runs under Node for tests |
+| `src/ui/` | The page: `index.html`, `style.css` and `app.js` |
+| `scripts/build.mjs` | Builds the single HTML file into `dist/` |
+| `scripts/make_samples.py` | Makes the sample files |
+| `samples/` | Three questionnaires for invented companies |
+| `eval/` | The test questions and the script that measures match quality |
+| `test/` | Unit tests and the openpyxl check |
+| `docs/` | The overview and formats pages, plain HTML |
+
+The only runtime library is [fflate](https://github.com/101arrowz/fflate) (MIT), used for zip files. It is built into the page.
+
+## What is real and what is not
+
+Nothing in the tool is a stand-in: there are no outside services, so there is nothing to fake. The sample files and the test questions are invented, and so are the company names in them (Orrenfield Bank, Quillmark Health, Tessaby Freight). No real questionnaire and no licensed standard was used.
+
+## Contributing
+
+Bug reports and changes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>answeredbefore: what it is</title>
+<meta name="description" content="What answeredbefore does, who it is for, and how its parts fit together.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Documentation">
+<span class="name">answeredbefore</span>
+<a href="index.html" aria-current="page">Overview</a>
+<a href="formats.html">Files and formats</a>
+<a href="../">Open the tool</a>
+<a href="https://github.com/ragnar-lothbrok/answeredbefore">Source</a>
+</nav>
+<main>
+<h1>Reuse the security answers you have already written</h1>
+<p class="lead">answeredbefore is a web page that fills in a new security questionnaire from your past ones. It shows the old question, the old answer and the words that matched, and you accept or change each answer yourself.</p>
+<p><a class="button" href="../">Open the tool</a></p>
+<div class="note"><p><strong>Your files stay in your browser tab.</strong> There is no server, no account and no AI service. The page blocks its own network requests, saves nothing in browser storage, and can be downloaded as one HTML file that works offline.</p></div>
+
+<h2>Who it is for</h2>
+<ul>
+<li>Security, sales engineering and founding teams at software companies who answer customer questionnaires by copying from old spreadsheets.</li>
+<li>Teams that are not allowed to upload those spreadsheets to an outside service.</li>
+<li>Anyone who wants to see why an answer was suggested before sending it to a customer.</li>
+</ul>
+<p>It is not a tool for writing new answers from policy documents. It only reuses answers you have already given.</p>
+
+<h2>How you use it</h2>
+<ol class="flow">
+<li><strong>Past files</strong><span>Open the questionnaires you have already answered.</span></li>
+<li><strong>New file</strong><span>Open the questionnaire you need to fill in.</span></li>
+<li><strong>Review</strong><span>Read each suggestion and accept, edit or write an answer.</span></li>
+<li><strong>Download</strong><span>Get the new file with your accepted answers in place.</span></li>
+</ol>
+
+<h2>Main features</h2>
+<ul>
+<li>Reads Excel (.xlsx), CSV and TSV files, with several files and several sheets at once.</li>
+<li>Guesses the question, answer, comment and date columns, and lets you correct the guess.</li>
+<li>Suggests up to five past answers for each new question, with the source file, sheet, row, date, a score out of 100 and the matched words.</li>
+<li>Knows common synonyms such as MFA and multi-factor authentication. You can edit the list.</li>
+<li>Holds back look-alike questions: opposite meaning, different numbers, different scope, and one key word swapped.</li>
+<li>Marks old or undated answers, unfinished answers such as "See above", past answers that disagree, and words on your watch list.</li>
+<li>Nothing is answered until you accept it. There is no "accept all".</li>
+<li>Writes answers back into the original .xlsx and changes only the answer and comment cells.</li>
+<li>Offers a second download for your team, with a review sheet that lists the source and score of each answer.</li>
+<li>Guards against spreadsheet formula injection in everything it writes.</li>
+<li>Saves your work only as a session file that you download.</li>
+</ul>
+
+<h2>How matching works</h2>
+<p>No language model is involved. The steps can be followed by hand:</p>
+<ol>
+<li>Both questions are split into words. Filler such as "do you" is dropped and word endings are removed.</li>
+<li>Synonyms are joined, and related terms such as SSO and SAML count in part.</li>
+<li>Words that are not in your files are checked for spelling slips.</li>
+<li>Rare words count for more than common ones.</li>
+<li>The score is the share of both questions' weight that matched.</li>
+</ol>
+<div class="scroll"><table>
+<thead><tr><th>Score</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>60 to 100</td><td>The past answer is placed in the answer box as a draft, unless one of the checks below holds it back.</td></tr>
+<tr><td>42 to 59</td><td>The past answer is shown for checking. You can copy it to the answer box yourself.</td></tr>
+<tr><td>Below 42</td><td>Nothing is suggested. You can search past questions by hand.</td></tr>
+</tbody></table></div>
+
+<h3>Checks that hold a draft back</h3>
+<div class="scroll"><table>
+<thead><tr><th>Check</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Opposite meaning</td><td>"Is data encrypted?" and "Is data not encrypted?"</td></tr>
+<tr><td>Different numbers</td><td>"within 24 hours" and "within 72 hours". "3 days" and "72 hours" count as equal.</td></tr>
+<tr><td>Different scope</td><td>at rest and in transit, employees and contractors, production and test</td></tr>
+<tr><td>Key words differ</td><td>MFA for VPN and MFA for email</td></tr>
+<tr><td>Past answers disagree</td><td>one file says 30 days, another says 90 days</td></tr>
+<tr><td>Unfinished answer</td><td>"See above", "TBD"</td></tr>
+<tr><td>Watch word</td><td>a customer name you listed appears in the past answer</td></tr>
+</tbody></table></div>
+
+<h2>How well it works</h2>
+<p>On 56 test questions that were kept aside while the rules were written, the right past answer came first for 20 of 30 reworded questions, and nothing was suggested for the other 10. None of the 11 questions without a past answer got a suggestion, and all 15 look-alike traps were flagged. One of those traps was missed on the first run and fixed afterwards.</p>
+<p>The test set is small and invented, so real questionnaires will be harder. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#measured-results">README</a> has the full table.</p>
+
+<h2>How the parts fit</h2>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>File reading</td><td>Opens .xlsx, CSV and TSV files into sheets of rows, and finds the columns.</td></tr>
+<tr><td>Matching</td><td>Turns questions into weighted words and scores each new question against the past ones.</td></tr>
+<tr><td>Checks</td><td>Looks for opposite meaning, different numbers and different scope, and compares past answers with each other.</td></tr>
+<tr><td>Export</td><td>Writes accepted answers into the original file, and builds the review sheet.</td></tr>
+<tr><td>Page</td><td>The four steps you see. It is built into one HTML file with its script and styles inside.</td></tr>
+</tbody></table></div>
+<p>Everything runs in the browser tab. The only outside code is a small zip library, which is built into the same HTML file.</p>
+
+<h2>Limits</h2>
+<ul>
+<li>It matches words, not meaning, and it can miss a trap worded in a way it does not know.</li>
+<li>English only.</li>
+<li>Old .xls files, Word, PDF, web portals and password-protected files cannot be opened.</li>
+<li>Checked in Chromium only. Exported files were opened with a second spreadsheet library, not with Excel itself.</li>
+<li>It does not know whether a past answer is still true.</li>
+</ul>
+<p>See <a href="formats.html">Files and formats</a> for what it reads and writes.</p>
+</main>
+<footer><p>MIT licence. The sample companies named in these pages are invented.</p></footer>
+</div>
+</body>
+</html>

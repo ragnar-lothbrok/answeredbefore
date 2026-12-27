@@ -21,4 +21,6 @@ await writeFile(path('dist/index.html'), html);
 await writeFile(path('dist/answeredbefore.html'), html);
 await writeFile(path('dist/.nojekyll'), '');
 await cp(path('samples'), path('dist/samples'), { recursive: true });
+// The docs pages are plain HTML and are served next to the tool, under docs/.
+await cp(path('docs'), path('dist/docs'), { recursive: true });
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>answeredbefore: files and formats</title>
+<meta name="description" content="The files answeredbefore reads and writes: questionnaires, the synonym list, the review sheet and the session file.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Documentation">
+<span class="name">answeredbefore</span>
+<a href="index.html">Overview</a>
+<a href="formats.html" aria-current="page">Files and formats</a>
+<a href="../">Open the tool</a>
+<a href="https://github.com/ragnar-lothbrok/answeredbefore">Source</a>
+</nav>
+<main>
+<h1>Files and formats</h1>
+<p class="lead">answeredbefore has no server and no API. Everything goes in and out as files. This page describes each one.</p>
+
+<h2>Questionnaires you open</h2>
+<div class="scroll"><table>
+<thead><tr><th>Type</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>.xlsx</code></td><td>All sheets are listed. Hidden sheets are left out unless you tick them. Date cells are read as dates.</td></tr>
+<tr><td><code>.csv</code>, <code>.tsv</code>, <code>.txt</code></td><td>Comma, semicolon, tab or pipe separated. UTF-8, UTF-16 and Windows-1252 text are read.</td></tr>
+</tbody></table></div>
+<p>Old <code>.xls</code> files and password-protected files are refused with a message. Save them as a normal .xlsx first.</p>
+
+<h3>Columns</h3>
+<p>Each sheet has up to four columns that matter. The page guesses them from the heading row, and you can change every choice.</p>
+<div class="scroll"><table>
+<thead><tr><th>Column</th><th>Past files</th><th>New file</th><th>Headings it recognises</th></tr></thead>
+<tbody>
+<tr><td>question</td><td>needed</td><td>needed</td><td>Question, Requirement, Control description</td></tr>
+<tr><td>answer</td><td>needed</td><td>optional. Without one, a new "Answer" column is added on export</td><td>Answer, Response, Reply</td></tr>
+<tr><td>comment</td><td>optional</td><td>optional. Without one, the comment goes under the answer in the same cell</td><td>Comment, Notes, Remarks, Explanation</td></tr>
+<tr><td>date</td><td>optional</td><td>not used</td><td>Date, Answered on, Last updated</td></tr>
+</tbody></table></div>
+<ul>
+<li>A past row without an answer is left out. If it has only a comment, the comment is used as the answer.</li>
+<li>A sheet without a date column can be given one date for all its rows.</li>
+<li>Dates such as <code>2026-09-14</code>, <code>14 Sep 2026</code> and <code>14/09/2026</code> are read. When day and month could be either way round, the older reading is used and the answer is marked.</li>
+<li>Short rows with no question mark and nothing else in them are treated as section headings and left out. You can turn that off.</li>
+</ul>
+<p>A small past file can look like this:</p>
+<pre><code>Question,Answer,Comment,Date
+Do employees use multi-factor authentication?,Yes,Hardware keys,2026-09-14
+How long are audit logs kept?,13 months,,2026-09-14</code></pre>
+
+<h2>Synonym list</h2>
+<p>The list is plain text, edited under "Matching settings". One group per line.</p>
+<pre><code># Lines that start with # are ignored
+mfa = multi-factor authentication = 2fa
+sso ~ saml ~ oidc</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Sign</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>=</code></td><td>These mean the same. They count as a full match.</td></tr>
+<tr><td><code>~</code></td><td>These are related. They count as about half a match and are shown as "related".</td></tr>
+</tbody></table></div>
+<p>A line that uses both signs, or neither, is ignored and reported under the box.</p>
+
+<h2>What you download</h2>
+<h3>The questionnaire to send</h3>
+<ul>
+<li>For .xlsx, the original workbook with only the answer and comment cells changed. Styles, column widths, merged cells, drop-down lists and other sheets are copied as they were.</li>
+<li>For CSV and TSV, the original rows with the answers filled in, using the same separator.</li>
+<li>Questions you did not accept are left as they were.</li>
+<li>A cell is skipped, and listed on the page, when it holds a formula, is merged with the question, or would need more than 32,767 characters.</li>
+</ul>
+
+<h3>The review copy, for your team only</h3>
+<p>For .xlsx this is the same workbook with one more sheet named "Answer review". For CSV it is a separate table. It names your past files, so do not send it to a customer. Its columns are:</p>
+<div class="scroll"><table>
+<thead><tr><th>Column</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>Sheet</td><td>Sheet of the new questionnaire</td></tr>
+<tr><td>Row</td><td>Row number in that sheet</td></tr>
+<tr><td>Question</td><td>The new question</td></tr>
+<tr><td>Your answer</td><td>The accepted answer, or empty</td></tr>
+<tr><td>Your comment</td><td>The accepted comment, or empty</td></tr>
+<tr><td>State</td><td>Accepted; Accepted, edited; Accepted, written by hand; or Not answered</td></tr>
+<tr><td>Past question used</td><td>The past question the answer came from. For a question that is not answered, the best suggestion</td></tr>
+<tr><td>Source file</td><td>File, sheet and row of that past question</td></tr>
+<tr><td>Answer date</td><td>Date of the past answer</td></tr>
+<tr><td>Score</td><td>Match score from 0 to 100</td></tr>
+<tr><td>Matched words</td><td>The words that matched</td></tr>
+<tr><td>Things to check</td><td>Warnings that were shown for this match</td></tr>
+</tbody></table></div>
+
+<h3>Formula injection</h3>
+<p>Text that a spreadsheet program could run as a formula starts with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>, possibly after spaces. Plain numbers such as <code>-5</code> are left alone.</p>
+<ul>
+<li>In CSV and TSV, such a cell gets an apostrophe in front. This applies to every cell written, including text that came from the original file.</li>
+<li>In .xlsx, answers are always stored as text, never as formulas. Text that looks like a formula is also marked to stay text if someone edits the cell later.</li>
+</ul>
+
+<h2>Session file</h2>
+<p>A session file lets you carry on another day. It is a JSON file that you download and open again. It holds every file you opened, so it is as sensitive as they are, and it is <strong>not encrypted</strong>.</p>
+<pre><code>{
+  "format": "answeredbefore-session",
+  "version": 1,
+  "settings": { "maxMonths": 12, "watch": "Quillmark", "synonyms": "mfa = 2fa" },
+  "past": [
+    {
+      "name": "past-orrenfield-bank-2026.xlsx",
+      "data": "(the file, base64)",
+      "sheets": [
+        { "use": true, "date": "",
+          "map": { "headerRow": 0, "question": 1, "answer": 2, "comment": 3, "date": 4 } }
+      ]
+    }
+  ],
+  "fresh": { "name": "...", "data": "...", "sheets": [ ] },
+  "decisions": [
+    [ "1:4", { "state": "accepted", "question": "...", "answer": "Yes", "comment": "",
+               "edited": false, "basis": { "question": "...", "source": "...", "date": "2026-09-14",
+               "score": 100, "matched": "...", "warnings": "" } } ]
+  ]
+}</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>settings.maxMonths</code></td><td>Age limit in months, 0 to 600. 0 turns the age mark off.</td></tr>
+<tr><td><code>settings.watch</code></td><td>Watch words, with commas between.</td></tr>
+<tr><td><code>settings.synonyms</code></td><td>The synonym list as text.</td></tr>
+<tr><td><code>past</code>, <code>fresh</code></td><td>The past files and the new file. <code>sheets</code> has one entry per sheet, in order.</td></tr>
+<tr><td><code>map</code></td><td>Column numbers counted from 0. -1 means "none". <code>headerRow</code> is the heading row, also from 0.</td></tr>
+<tr><td><code>decisions</code></td><td>Accepted answers. The key is the sheet number and row number of the question, both from 0.</td></tr>
+<tr><td><code>basis</code></td><td>The past answer that was used, or <code>null</code> for an answer written by hand.</td></tr>
+</tbody></table></div>
+<p>When a session is opened, every field is checked. A file that is damaged or from another version is refused. An accepted answer is dropped if the question in that row has changed.</p>
+
+<h2>Sample files</h2>
+<p>Three files with invented companies come with the tool, and the "Try it with sample files" button opens them:</p>
+<ul>
+<li><a href="../samples/past-orrenfield-bank-2026.xlsx">past-orrenfield-bank-2026.xlsx</a>: a past questionnaire with two sheets</li>
+<li><a href="../samples/past-quillmark-health-2026.csv">past-quillmark-health-2026.csv</a>: a past questionnaire as CSV</li>
+<li><a href="../samples/new-tessaby-freight-review.xlsx">new-tessaby-freight-review.xlsx</a>: a new questionnaire to fill in</li>
+</ul>
+</main>
+<footer><p>MIT licence. The sample companies named in these pages are invented.</p></footer>
+</div>
+</body>
+</html>
