@@ -15,6 +15,7 @@
 <span class="name">answeredbefore</span>
 <a href="index.html" aria-current="page">Overview</a>
 <a href="formats.html">Files and formats</a>
+<a href="index.html#run-locally">Run it locally</a>
 <a href="../">Open the tool</a>
 <a href="https://github.com/ragnar-lothbrok/answeredbefore">Source</a>
 </nav>
@@ -100,6 +101,31 @@
 <tr><td>Page</td><td>The four steps you see. It is built into one HTML file with its script and styles inside.</td></tr>
 </tbody></table></div>
 <p>Everything runs in the browser tab. The only outside code is a small zip library, which is built into the same HTML file.</p>
+
+<h2 id="run-locally">Run it locally</h2>
+<p>You need Git, Node.js 20 or newer, and Python 3 (used here only as a small web server).</p>
+<ol>
+<li><p>Get the code:</p>
+<pre><code>git clone https://github.com/ragnar-lothbrok/answeredbefore.git
+cd answeredbefore</code></pre></li>
+<li><p>Install the two build tools:</p>
+<pre><code>npm ci</code></pre>
+<p>It ends with a line like <code>added 3 packages</code>.</p></li>
+<li><p>Build the page:</p>
+<pre><code>npm run build</code></pre>
+<p>It prints <code>dist/index.html 106 KB</code>. The whole tool is that one file. The samples and these docs pages are put next to it in <code>dist/</code>.</p></li>
+<li><p>Serve it:</p>
+<pre><code>python3 -m http.server 4387 --bind 127.0.0.1 --directory dist</code></pre>
+<p>It prints <code>Serving HTTP on 127.0.0.1 port 4387 (http://127.0.0.1:4387/) ...</code> and keeps running.</p></li>
+<li><p>Open <code>http://127.0.0.1:4387/</code> and press "Try it with sample files". You should see 19 questions in step 3. These docs pages are at <code>http://127.0.0.1:4387/docs/</code>.</p></li>
+</ol>
+<p>There is no sign-in and no database. You can skip step 4 and open <code>dist/answeredbefore.html</code> straight from disk instead.</p>
+<h3>Run the tests</h3>
+<pre><code>npm test
+npm run eval</code></pre>
+<p><code>npm test</code> ends with <code>pass 43</code> and <code>fail 0</code>. <code>npm run eval</code> prints the match quality numbers. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#tests">README</a> lists one more check for exported workbooks.</p>
+<h3>Stop it</h3>
+<p>Press Ctrl+C in the terminal where the server runs. After a change in <code>src/</code>, run <code>npm run build</code> again and reload the page.</p>
 
 <h2>Limits</h2>
 <ul>

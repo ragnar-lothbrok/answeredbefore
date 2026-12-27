@@ -39,7 +39,21 @@ test('docs: no scripts, nothing loaded from other sites, and local links point a
       assert.ok(!/^[a-z]+:|^\/\//i.test(href), `${page}: outside link ${href}`);
       // "../" is the tool itself, which the build puts one level above the docs.
       const target = href === '../' ? '../src/ui/index.html' : href.startsWith('../samples/') ? `..${href.slice(2)}` : `../docs/${href}`;
-      await access(new URL(target, import.meta.url));
+      await access(new URL(target.replace(/#.*/, ''), import.meta.url));
+      if (href.includes('#')) assert.ok((await read('index.html')).includes(`id="${href.split('#')[1]}"`), `${page}: ${href}`);
     }
   }
+});
+test('docs: "Run it locally" has the same commands, in the same order, as the README', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const section = readme.slice(readme.indexOf('## Run it locally'), readme.indexOf('## Your files'));
+  const fromReadme = [...section.matchAll(/```\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).map((l) => l.trim()).filter(Boolean);
+  const html = await read('index.html');
+  const part = html.slice(html.indexOf('id="run-locally"'), html.indexOf('<h2>Limits</h2>'));
+  const fromDocs = [...part.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].flatMap((m) => m[1].split('\n')).map((l) => l.trim()).filter(Boolean);
+  assert.ok(fromReadme.length >= 6);
+  assert.deepEqual(fromDocs, fromReadme);
+  // Both state the same test count.
+  const said = [section, part].map((t) => t.match(/pass (\d+)/)[1]);
+  assert.equal(said[0], said[1]);
 });

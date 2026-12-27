@@ -46,6 +46,56 @@ There are two downloads:
 
 The sample files are in [`samples/`](samples). The companies in them are invented.
 
+## Run it locally
+
+You need Git, Node.js 20 or newer, and Python 3 (used here only as a small web server).
+
+1. Get the code:
+
+   ```
+   git clone https://github.com/ragnar-lothbrok/answeredbefore.git
+   cd answeredbefore
+   ```
+
+2. Install the two build tools:
+
+   ```
+   npm ci
+   ```
+
+   It ends with a line like `added 3 packages`.
+
+3. Build the page:
+
+   ```
+   npm run build
+   ```
+
+   It prints `dist/index.html 106 KB`. The whole tool is that one file. The samples and the docs pages are put next to it in `dist/`.
+
+4. Serve it:
+
+   ```
+   python3 -m http.server 4387 --bind 127.0.0.1 --directory dist
+   ```
+
+   It prints `Serving HTTP on 127.0.0.1 port 4387 (http://127.0.0.1:4387/) ...` and keeps running.
+
+5. Open `http://127.0.0.1:4387/` and press **Try it with sample files**. You should see 19 questions in step 3. The docs pages are at `http://127.0.0.1:4387/docs/`.
+
+There is no sign-in and no database. You can skip step 4 and open `dist/answeredbefore.html` straight from disk instead.
+
+To run the tests:
+
+```
+npm test
+npm run eval
+```
+
+`npm test` ends with `pass 43` and `fail 0`. `npm run eval` prints the numbers under "Measured results". More checks are listed under [Tests](#tests).
+
+To stop the server, press Ctrl+C in its terminal. After a change in `src/`, run `npm run build` again and reload the page.
+
 ## Your files
 
 Past questionnaires say a lot about how a company protects itself, so:
@@ -141,20 +191,10 @@ There is no configuration file and there are no environment variables. The setti
 
 Column choices are made per sheet under "Sheets and columns". Settings are not remembered between visits, except inside a session file you download. The [formats page](https://ragnar-lothbrok.github.io/answeredbefore/docs/formats.html) describes the synonym list, the review sheet and the session file.
 
-## Run it yourself
-
-```
-npm ci
-npm run build
-python3 -m http.server 4387 --bind 127.0.0.1 --directory dist
-```
-
-Then open `http://127.0.0.1:4387/`. You can also open `dist/answeredbefore.html` straight from disk. `npm run build` writes the page as a single file, `dist/index.html`, with a copy named `answeredbefore.html`, and puts the samples and docs pages next to it.
-
 ## Tests
 
 ```
-npm test        # 42 unit tests: file reading, columns, matching, traps, conflicts, age limits, export, formula injection, session files, docs
+npm test        # 43 unit tests: file reading, columns, matching, traps, conflicts, age limits, export, formula injection, session files, docs
 npm run eval    # the measurements above
 ```
 

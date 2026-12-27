@@ -31,3 +31,5 @@ pre code{background:none;padding:0;font:inherit;overflow-wrap:normal}
 footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
 @media (max-width:640px){.flow{grid-template-columns:1fr 1fr}h1{font-size:1.55rem}.wrap{padding:18px 14px 56px}}
 td:first-child code{white-space:nowrap}
+ol>li>p{margin:6px 0}
+ol pre{margin:6px 0}
