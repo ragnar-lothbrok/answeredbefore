@@ -138,3 +138,24 @@ export function findTraps(newQuestion, pastQuestion) {
   const s = scope(a, b); if (s) out.push({ kind: 'scope', why: s });
   return out;
 }
+
+const JOIN = '(?:,|\\band\\b|\\bor\\b|\\bas well as\\b|&)';
+/**
+ * "Is data encrypted at rest and in transit?" asks two things. Returns one narrower question per part,
+ * [{ term, question }], or null when the question does not name two scopes of one kind.
+ */
+export function splitScope(question) {
+  const a = plain(question);
+  for (const group of SCOPES) {
+    if (group.only && !group.only.test(a)) continue;
+    const names = Object.keys(group.terms).filter((n) => group.terms[n].test(a));
+    if (names.length < 2 || names.includes('an exception')) continue;
+    return names.map((term) => {
+      let s = a;
+      for (const other of names) if (other !== term) s = s.replace(new RegExp(group.terms[other].source, 'g'), '\u0000');
+      s = s.replace(new RegExp(`\\s*${JOIN}?\\s*\\u0000\\s*${JOIN}?\\s*`, 'g'), ' ').replace(/\b(?:both|either)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      return { term, question: s };
+    });
+  }
+  return null;
+}

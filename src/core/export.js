@@ -62,8 +62,15 @@ export function exportQuestionnaire(file, maps, questions, decisions, suggestion
   let rows;
   if (internal) rows = reviewRows(questions, decisions, suggestions);
   else {
-    rows = file.sheets[0].rows.map((r) => [...r]);
-    for (const e of edits) { while (rows[e.row].length <= e.column) rows[e.row].push(''); rows[e.row][e.column] = e.text; }
+    // A CSV has one table. A Word file can have several: the ones with questions follow each other, with an empty row between.
+    const used = file.sheets.length === 1 ? [0] : [...new Set(questions.map((q) => q.sheet))].sort((a, b) => a - b);
+    rows = [];
+    for (const index of used) {
+      const table = file.sheets[index].rows.map((r) => [...r]);
+      for (const e of edits) if (e.sheet === index) { while (table[e.row].length <= e.column) table[e.row].push(''); table[e.row][e.column] = e.text; }
+      if (rows.length) rows.push([]);
+      rows.push(...table);
+    }
   }
   const ext = file.delimiter === '\t' ? 'tsv' : 'csv';
   return { name: `${stem} - ${suffix}.${ext}`, bytes: strToU8(writeCsv(rows, file.delimiter)), skipped: [], type: 'text/csv;charset=utf-8' };

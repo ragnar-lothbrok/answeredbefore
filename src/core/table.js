@@ -1,5 +1,6 @@
 // Opens a file as sheets of rows and works out which columns hold what.
-import { decodeText, parseCsv } from './csv.js';
+import { decodeText, parseCsv, unguard } from './csv.js';
+import { readDocx } from './docx.js';
 import { readXlsx, FileProblem, columnName } from './xlsx.js';
 import { parseDate } from './dates.js';
 
@@ -7,12 +8,14 @@ export const ROLES = ['question', 'answer', 'comment', 'date'];
 
 export function openFile(name, bytes) {
   if (/\.(csv|tsv|txt)$/i.test(name)) {
-    const { rows, delimiter, unclosedQuote } = parseCsv(decodeText(bytes));
+    const { rows: raw, delimiter, unclosedQuote } = parseCsv(decodeText(bytes));
+    const rows = raw.map((r) => r.map(unguard));
     if (!rows.some((r) => r.some((c) => c.trim()))) throw new FileProblem('This file is empty.');
     return { name, type: 'csv', bytes, delimiter, warning: unclosedQuote ? 'A quotation mark in this file is never closed, so some rows may be joined together.' : '', sheets: [{ name: name.replace(/\.\w+$/, ''), hidden: false, rows }] };
   }
   if (/\.xlsx$/i.test(name)) return { name, type: 'xlsx', bytes, warning: '', sheets: readXlsx(bytes).sheets };
-  throw new FileProblem('Only .xlsx, .csv and .tsv files can be opened. Save the file in one of those formats first.');
+  if (/\.docx$/i.test(name)) return { name, type: 'docx', bytes, delimiter: ',', warning: '', sheets: readDocx(bytes) };
+  throw new FileProblem('Only .xlsx, .docx, .csv and .tsv files can be opened. Save the file in one of those formats first.');
 }
 
 const HEADERS = {
@@ -67,6 +70,13 @@ export function looksLikeHeading(row, questionColumn) {
     && row.every((v, c) => c === questionColumn || !v.trim() || v.trim() === text || /^[\d.]+$/.test(v.trim()));
 }
 
+/** The choices of the drop-down list on a cell, or null when it has none. */
+export function optionsAt(sheet, r, c) {
+  if (c < 0) return null;
+  const list = (sheet.lists || []).find((l) => l.ranges.some(({ a, b }) => r >= a.r && r <= b.r && c >= a.c && c <= b.c));
+  return list ? list.values : null;
+}
+
 const at = (row, c) => (c >= 0 ? (row[c] ?? '').trim() : '');
 
 /** Past answers from one sheet. `fallbackDate` is used for rows without a date of their own. */
@@ -89,7 +99,7 @@ export function readQuestions(sheet, sheetIndex, map, { includeHeadings = false 
   sheet.rows.forEach((row, r) => {
     const text = at(row, map.question);
     if (r <= map.headerRow || !text) return;
-    const item = { id: `${sheetIndex}:${r}`, sheet: sheetIndex, sheetName: sheet.name, row: r, question: text, existing: at(row, map.answer) };
+    const item = { id: `${sheetIndex}:${r}`, sheet: sheetIndex, sheetName: sheet.name, row: r, question: text, existing: at(row, map.answer), options: optionsAt(sheet, r, map.answer), hasComment: map.comment >= 0 };
     if (!includeHeadings && looksLikeHeading(row, map.question)) headings.push(item); else questions.push(item);
   });
   return { questions, headings };

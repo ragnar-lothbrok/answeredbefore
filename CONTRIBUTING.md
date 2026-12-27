@@ -35,7 +35,7 @@ There is no browser test suite yet. If you change the page, check it by hand at 
 
 ## Code layout
 
-- `src/core/` is plain JavaScript modules with no browser code. `text.js` splits questions into words, `match.js` scores them, `traps.js` finds opposite meaning, numbers and scope, `csv.js` and `xlsx.js` read and write files, `table.js` finds columns, `export.js` and `session.js` build the downloads.
+- `src/core/` is plain JavaScript modules with no browser code. `text.js` splits questions into words, `match.js` scores them, `traps.js` finds opposite meaning, numbers and scope, `csv.js` and `xlsx.js` read and write files, `docx.js` reads Word tables, `options.js` fits answers to drop-down lists and joins two-part answers, `library.js` builds the answer library, `table.js` finds columns, `export.js` and `session.js` build the downloads.
 - `src/ui/` is the page. `app.js` holds all state in memory and redraws the four steps.
 - `scripts/build.mjs` bundles everything into one HTML file and writes the content security policy with the hashes of the script and the styles.
 - `eval/pairs.mjs` holds the test questions. `docs/` holds the documentation pages.
@@ -71,6 +71,8 @@ Use invented data only.
 - Company and people names in samples and tests must be made up.
 - Never commit secrets, keys, tokens, `.env` files or session files saved from real work.
 - If a bug only shows with a real file, reduce it to a small invented file that shows the same problem.
+
+The Word file used by the tests is made by `python3 scripts/make_docx_fixture.py` (needs `pip install python-docx==1.1.2`).
 
 Sample files are made by `python3 scripts/make_samples.py`. Running it rewrites the two .xlsx files with new zip timestamps, so commit them only when their content has really changed.
 

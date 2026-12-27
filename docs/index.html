@@ -43,17 +43,20 @@
 
 <h2>Main features</h2>
 <ul>
-<li>Reads Excel (.xlsx), CSV and TSV files, with several files and several sheets at once.</li>
+<li>Reads Excel (.xlsx), CSV and TSV files, and tables in Word (.docx) files, with several files and several sheets at once.</li>
 <li>Guesses the question, answer, comment and date columns, and lets you correct the guess.</li>
 <li>Suggests up to five past answers for each new question, with the source file, sheet, row, date, a score out of 100 and the matched words.</li>
 <li>Knows common synonyms such as MFA and multi-factor authentication. You can edit the list.</li>
 <li>Holds back look-alike questions: opposite meaning, different numbers, different scope, and one key word swapped.</li>
 <li>Marks old or undated answers, unfinished answers such as "See above", past answers that disagree, and words on your watch list.</li>
 <li>Nothing is answered until you accept it. There is no "accept all".</li>
+<li>Fits a past answer to a cell's drop-down list: "Yes, AES-256" becomes "Yes" with the detail in the comment.</li>
+<li>Spots a question that asks about two things, such as "at rest and in transit", and offers a past answer for each part.</li>
+<li>Builds an answer library: one CSV to open next time instead of all the old files.</li>
 <li>Writes answers back into the original .xlsx and changes only the answer and comment cells.</li>
 <li>Offers a second download for your team, with a review sheet that lists the source and score of each answer.</li>
 <li>Guards against spreadsheet formula injection in everything it writes.</li>
-<li>Saves your work only as a session file that you download.</li>
+<li>Saves your work only as a session file that you download, encrypted if you give a passphrase.</li>
 </ul>
 
 <h2>How matching works</h2>
@@ -97,7 +100,7 @@
 <tr><td>File reading</td><td>Opens .xlsx, CSV and TSV files into sheets of rows, and finds the columns.</td></tr>
 <tr><td>Matching</td><td>Turns questions into weighted words and scores each new question against the past ones.</td></tr>
 <tr><td>Checks</td><td>Looks for opposite meaning, different numbers and different scope, and compares past answers with each other.</td></tr>
-<tr><td>Export</td><td>Writes accepted answers into the original file, and builds the review sheet.</td></tr>
+<tr><td>Export</td><td>Writes accepted answers into the original file, and builds the review sheet and the answer library.</td></tr>
 <tr><td>Page</td><td>The four steps you see. It is built into one HTML file with its script and styles inside.</td></tr>
 </tbody></table></div>
 <p>Everything runs in the browser tab. The only outside code is a small zip library, which is built into the same HTML file.</p>
@@ -113,7 +116,7 @@ cd answeredbefore</code></pre></li>
 <p>It ends with a line like <code>added 3 packages</code>.</p></li>
 <li><p>Build the page:</p>
 <pre><code>npm run build</code></pre>
-<p>It prints <code>dist/index.html 106 KB</code>. The whole tool is that one file. The samples and these docs pages are put next to it in <code>dist/</code>.</p></li>
+<p>It prints <code>dist/index.html 119 KB</code>. The whole tool is that one file. The samples and these docs pages are put next to it in <code>dist/</code>.</p></li>
 <li><p>Serve it:</p>
 <pre><code>python3 -m http.server 4387 --bind 127.0.0.1 --directory dist</code></pre>
 <p>It prints <code>Serving HTTP on 127.0.0.1 port 4387 (http://127.0.0.1:4387/) ...</code> and keeps running.</p></li>
@@ -123,7 +126,7 @@ cd answeredbefore</code></pre></li>
 <h3>Run the tests</h3>
 <pre><code>npm test
 npm run eval</code></pre>
-<p><code>npm test</code> ends with <code>pass 43</code> and <code>fail 0</code>. <code>npm run eval</code> prints the match quality numbers. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#tests">README</a> lists one more check for exported workbooks.</p>
+<p><code>npm test</code> ends with <code>pass 60</code> and <code>fail 0</code>. <code>npm run eval</code> prints the match quality numbers. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#tests">README</a> lists one more check for exported workbooks.</p>
 <h3>Stop it</h3>
 <p>Press Ctrl+C in the terminal where the server runs. After a change in <code>src/</code>, run <code>npm run build</code> again and reload the page.</p>
 
@@ -131,7 +134,8 @@ npm run eval</code></pre>
 <ul>
 <li>It matches words, not meaning, and it can miss a trap worded in a way it does not know.</li>
 <li>English only.</li>
-<li>Old .xls files, Word, PDF, web portals and password-protected files cannot be opened.</li>
+<li>Word files: only tables are read, and answers are not written back into the Word file.</li>
+<li>Old .xls and .doc files, PDF, web portals and password-protected files cannot be opened.</li>
 <li>Checked in Chromium only. Exported files were opened with a second spreadsheet library, not with Excel itself.</li>
 <li>It does not know whether a past answer is still true.</li>
 </ul>

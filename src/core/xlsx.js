@@ -11,7 +11,7 @@ export class FileProblem extends Error {}
 
 const TAG = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z_][\w.\-]*:)?([A-Za-z_][\w.\-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
 
-function* tags(xml, from = 0) {
+export function* tags(xml, from = 0) {
   const re = new RegExp(TAG.source, 'g'); re.lastIndex = from;
   let m;
   while ((m = re.exec(xml))) {
@@ -20,7 +20,7 @@ function* tags(xml, from = 0) {
     yield { close: m[1] === '/', prefix: m[2] || '', name: m[3], attrs: self ? m[4].slice(0, -1) : m[4], self, start: m.index, end: re.lastIndex };
   }
 }
-function attr(attrs, name) {
+export function attr(attrs, name) {
   const m = attrs.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
   return m ? unescapeXml(m[1] ?? m[2]) : undefined;
 }
@@ -31,7 +31,7 @@ function unescapeXml(s) {
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n] ?? m;
   });
 }
-const cellText = (s) => unescapeXml(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => escapeXml(t)))
+export const cellText = (s) => unescapeXml(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => escapeXml(t)))
   .replace(/_x([0-9A-F]{4})_/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\r\n?/g, '\n');
 const legal = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
 const escapeXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -48,9 +48,9 @@ function resolvePath(base, target) {
   return parts.join('/');
 }
 
-function unzip(bytes) {
-  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new FileProblem('This file is password protected or in the old .xls format. Open it in a spreadsheet program and save it as a normal .xlsx file first.');
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new FileProblem('This does not look like an .xlsx file.');
+export function unzip(bytes, kind = '.xlsx') {
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new FileProblem(`This file is password protected or in an old format. Open it in the program that made it and save it as a normal ${kind} file first.`);
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new FileProblem(`This does not look like an ${kind} file.`);
   let total = 0;
   try {
     return unzipSync(bytes, { filter: (f) => {
@@ -60,7 +60,7 @@ function unzip(bytes) {
     } });
   } catch (e) {
     if (e instanceof FileProblem) throw e;
-    throw new FileProblem('This .xlsx file is damaged and could not be opened.');
+    throw new FileProblem(`This ${kind} file is damaged and could not be opened.`);
   }
 }
 
@@ -99,13 +99,15 @@ function readDateStyles(xml) {
 
 /** Walks a sheet and reports rows and cells with their positions in the XML. */
 function scanSheet(xml) {
-  const rows = []; const merges = []; const columnStyles = [];
+  const rows = []; const merges = []; const columnStyles = []; const lists = []; let list = null;
   let row = null; let cell = null; let r = -1; let c = -1; let inside = false; let prefix = ''; let sheetDataEnd = -1;
   for (const t of tags(xml)) {
     if (!inside) {
       if (t.name === 'worksheet' && !t.close) prefix = t.prefix;
       else if (t.name === 'sheetData' && !t.close) { inside = !t.self; if (t.self) sheetDataEnd = t.end; }
       else if (t.name === 'mergeCell' && !t.close) { const [a, b] = (attr(t.attrs, 'ref') || '').split(':').map(parseRef); if (a && b) merges.push({ a, b }); }
+      else if (t.name === 'dataValidation') list = !t.close && !t.self && attr(t.attrs, 'type') === 'list' ? { sqref: attr(t.attrs, 'sqref') || '' } : null;
+      else if (t.name === 'formula1' && list && !t.self) { if (t.close) { list.formula = unescapeXml(xml.slice(list.open, t.start)); lists.push(list); } else list.open = t.end; }
       else if (t.name === 'col' && !t.close && attr(t.attrs, 'style')) columnStyles.push({ min: Number(attr(t.attrs, 'min')) - 1, max: Number(attr(t.attrs, 'max')) - 1, style: attr(t.attrs, 'style') });
       continue;
     }
@@ -130,7 +132,20 @@ function scanSheet(xml) {
       else if (t.name === 't' && !t.self) { if (t.close) cell.inline += cellText(xml.slice(cell.open, t.start)); else cell.open = t.end; }
     }
   }
-  return { rows, merges, columnStyles, prefix, sheetDataEnd };
+  return { rows, merges, columnStyles, lists, prefix, sheetDataEnd };
+}
+
+function listValues(formula, sheet, sheets) {
+  if (formula.startsWith('"')) return formula.replace(/^"|"$/g, '').replace(/""/g, '"').split(',').map((v) => v.trim()).filter(Boolean);
+  const m = /^=?(?:(?:'((?:[^']|'')+)'|([^'!:]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(formula);
+  if (!m) return [];
+  const name = m[1] ? m[1].replace(/''/g, "'") : m[2];
+  const from = name ? sheets.find((s) => s.name === name) : sheet;
+  if (!from) return [];
+  const a = parseRef(m[3] + m[4]); const b = m[5] ? parseRef(m[5] + m[6]) : a;
+  const values = [];
+  for (let r = a.r; r <= Math.min(b.r, a.r + 500); r++) for (let c = a.c; c <= b.c; c++) { const v = (from.rows[r]?.[c] || '').trim(); if (v && !values.includes(v)) values.push(v); }
+  return values;
 }
 
 /** Returns { name, bytes, sheets: [{ name, hidden, rows: string[][], path }] }. */
@@ -156,7 +171,7 @@ export function readXlsx(bytes) {
   if (!sheets.length) throw new FileProblem('No worksheets were found inside this file.');
   for (const sheet of sheets) {
     const scan = scanSheet(decodeText(files[sheet.path]));
-    sheet.rows = []; sheet.merges = scan.merges; sheet.formulas = new Set();
+    sheet.rows = []; sheet.merges = scan.merges; sheet.formulas = new Set(); sheet.rawLists = scan.lists;
     for (const row of scan.rows) {
       if (row.r > 200000) break;
       const values = [];
@@ -173,6 +188,16 @@ export function readXlsx(bytes) {
       sheet.rows[row.r] = Array.from(values, (v) => v ?? '');
     }
     sheet.rows = Array.from(sheet.rows, (v) => v ?? []);
+  }
+  // Drop-down lists: either written out ("Yes,No") or pointing at cells that hold the choices.
+  for (const sheet of sheets) {
+    sheet.lists = [];
+    for (const raw of sheet.rawLists) {
+      const values = listValues(raw.formula.trim(), sheet, sheets);
+      const ranges = raw.sqref.split(/\s+/).map((r) => { const [a, b = a] = r.split(':').map(parseRef); return a && b ? { a, b } : null; }).filter(Boolean);
+      if (values.length && ranges.length) sheet.lists.push({ ranges, values });
+    }
+    delete sheet.rawLists;
   }
   return { sheets, workbookPath };
 }

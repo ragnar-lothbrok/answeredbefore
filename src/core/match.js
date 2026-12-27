@@ -1,6 +1,6 @@
 // Finds past answers for a new question and says why each one was picked.
 import { tokenize, parseSynonyms, clean, words, stem } from './text.js';
-import { findTraps, quantities, sameQuantity } from './traps.js';
+import { findTraps, quantities, sameQuantity, splitScope } from './traps.js';
 import { monthsBetween } from './dates.js';
 
 export const STRONG = 0.6;
@@ -211,7 +211,26 @@ export function suggest(matcher, question, options) {
   const top = suggestions[0];
   let status = 'none';
   if (top) status = top.score >= STRONG && !top.traps.length && !top.notes.some((n) => HOLD.has(n.kind)) ? 'ready' : 'check';
-  return { status, suggestions };
+  const parts = status === 'ready' ? null : twoParts(matcher, question, options, conflictsOf);
+  return parts ? { status: 'check', suggestions, parts } : { status, suggestions };
+}
+
+/**
+ * For a question that covers two scopes, looks for a clean past answer to each part.
+ * All parts must be found, or nothing is returned. The result is shown, never drafted.
+ */
+function twoParts(matcher, question, options, conflictsOf) {
+  const split = splitScope(question);
+  if (!split) return null;
+  const parts = [];
+  for (const { term, question: narrowed } of split) {
+    const hit = matcher.search(narrowed, { limit: 3, min: STRONG })[0];
+    if (!hit || hit.traps.length || (hit.keyNew.length && hit.keyPast.length)) return null;
+    hit.notes = answerNotes(hit.entry, { ...options, conflicts: conflictsOf.get(hit.entry) || [] });
+    if (hit.notes.some((n) => HOLD.has(n.kind))) return null;
+    parts.push({ term, ...hit, alsoIn: [] });
+  }
+  return new Set(parts.map((p) => p.index)).size === parts.length ? parts : null;
 }
 
 export function indexConflicts(conflicts) {

@@ -29,6 +29,7 @@ export function loadSession(json, open) {
   let raw;
   try { raw = JSON.parse(json); } catch { throw new FileProblem('This is not a saved session file.'); }
   if (!isObject(raw) || raw.format !== FORMAT) throw new FileProblem('This is not a saved session file.');
+  if (isObject(raw.encrypted)) throw new FileProblem('This session file is protected with a passphrase.');
   if (raw.version !== 1) throw new FileProblem('This session was saved by a different version of this page.');
   try {
     const unpack = (x) => {
@@ -54,4 +55,36 @@ export function loadSession(json, open) {
     if (e instanceof FileProblem) throw e;
     throw new FileProblem('This session file is damaged or incomplete.');
   }
+}
+
+// ---------- passphrase protection ----------
+export const MIN_PASSPHRASE = 12;
+const ROUNDS = 600000;
+
+async function keyFrom(passphrase, salt, rounds) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/** Wraps a session in AES-256-GCM, with the key made from the passphrase by PBKDF2. Returns JSON text. */
+export async function protectSession(json, passphrase, rounds = ROUNDS) {
+  if (passphrase.length < MIN_PASSPHRASE) throw new FileProblem(`Use a passphrase of at least ${MIN_PASSPHRASE} characters.`);
+  const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(passphrase, salt, rounds), new TextEncoder().encode(json));
+  return JSON.stringify({ format: FORMAT, version: 1, encrypted: { cipher: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', rounds, salt: toBase64(salt), iv: toBase64(iv), data: toBase64(new Uint8Array(data)) } });
+}
+
+export function isProtected(text) {
+  try { const raw = JSON.parse(text); return isObject(raw) && raw.format === FORMAT && isObject(raw.encrypted); } catch { return false; }
+}
+
+/** Returns the session JSON text. A wrong passphrase and a changed file look the same, so one message covers both. */
+export async function unlockSession(text, passphrase) {
+  let e;
+  try { e = JSON.parse(text).encrypted; } catch { throw new FileProblem('This is not a saved session file.'); }
+  if (!isObject(e) || e.cipher !== 'AES-256-GCM' || e.kdf !== 'PBKDF2-SHA256' || !Number.isInteger(e.rounds) || e.rounds < 1000 || e.rounds > 10000000) throw new FileProblem('This session file is protected in a way this page does not know.');
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(e.iv) }, await keyFrom(passphrase, fromBase64(e.salt), e.rounds), fromBase64(e.data));
+    return new TextDecoder().decode(plain);
+  } catch { throw new FileProblem('Wrong passphrase, or the file has been changed.'); }
 }

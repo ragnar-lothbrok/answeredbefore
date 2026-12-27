@@ -3,7 +3,10 @@ import { createMatcher, suggest, findConflicts, indexConflicts, answerNotes } fr
 import { findTraps } from '../core/traps.js';
 import { DEFAULT_SYNONYMS } from '../core/synonyms.js';
 import { exportQuestionnaire, describe } from '../core/export.js';
-import { saveSession, loadSession } from '../core/session.js';
+import { saveSession, loadSession, protectSession, isProtected, unlockSession, MIN_PASSPHRASE } from '../core/session.js';
+import { fitToOptions, joinParts } from '../core/options.js';
+import { buildLibrary } from '../core/library.js';
+import { writeCsv } from '../core/csv.js';
 import { FileProblem, MAX_CELL } from '../core/xlsx.js';
 import { parseSynonyms, tokenize } from '../core/text.js';
 import { today } from '../core/dates.js';
@@ -50,7 +53,7 @@ async function take(files, kind) {
     try {
       if (kind !== 'session' && /\.json$/i.test(f.name)) throw new FileProblem('This looks like a saved session. Use "Open a saved session" for it.');
       const bytes = new Uint8Array(await f.arrayBuffer());
-      if (kind === 'session') openSession(new TextDecoder().decode(bytes));
+      if (kind === 'session') { const text = new TextDecoder().decode(bytes); if (isProtected(text)) state.locked = text; else openSession(text); }
       else if (kind === 'fresh') setFresh(openFile(f.name, bytes));
       else addPast(openFile(f.name, bytes));
     } catch (e) { problems.push(`${f.name}: ${e instanceof FileProblem ? e.message : 'This file could not be read.'}`); if (!(e instanceof FileProblem)) console.error(e); }
@@ -107,14 +110,15 @@ function statusOf(q) {
   const r = work.results.get(q.id); const top = r.suggestions[0];
   if (r.status === 'ready') return top.notes.some((n) => n.kind === 'old') ? ['check', 'Draft, but old'] : ['ready', 'Draft ready to check'];
   if (r.status === 'none') return ['none', 'No match'];
+  if (r.parts) return ['check', 'Two-part question'];
   if (top.traps.length) return ['trap', { opposite: 'May mean the opposite', number: 'Different number', scope: 'Different scope' }[top.traps[0].kind]];
   const note = top.notes.find((n) => ['conflict', 'pointer', 'watch', 'words'].includes(n.kind));
   return ['check', note ? { conflict: 'Past answers disagree', pointer: 'Unfinished answer', watch: 'Watch word found', words: 'Key words differ' }[note.kind] : 'Weak match'];
 }
-function update() { recompute(); renderPast(); renderFresh(); renderReview(); renderExport(); }
+function update() { recompute(); renderLocked(); renderPast(); renderFresh(); renderReview(); renderExport(); }
 
 // ---------- parts of the page ----------
-function picker(label, kind, { multiple = false, main = false, accept = '.xlsx,.csv,.tsv,.txt' } = {}) {
+function picker(label, kind, { multiple = false, main = false, accept = '.xlsx,.docx,.csv,.tsv,.txt' } = {}) {
   const input = h('input', { type: 'file', accept, multiple, class: 'sr', tabindex: '-1', 'aria-hidden': 'true', onchange: () => { if (input.files.length) take([...input.files], kind); input.value = ''; } });
   return [h('button', { type: 'button', class: main ? 'main' : '', onclick: () => input.click() }, label), input];
 }
@@ -166,7 +170,7 @@ function renderPast() {
   const w = work; const s = state.settings;
   const undated = w.entries.filter((e) => !e.date).length;
   put('past', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 1'), h('h2', {}, 'Open your past questionnaires')),
-    h('p', { class: 'soft' }, 'Excel (.xlsx) or CSV files that already have answers. Add as many as you like.'),
+    h('p', { class: 'soft' }, 'Excel (.xlsx), CSV or Word (.docx, tables only) files that already have answers. Add as many as you like.'),
     dropZone('past', h('div', { class: 'row' }, picker('Choose files', 'past', { multiple: true, main: !state.past.length }), h('span', { class: 'soft' }, 'or drop them here'))),
     messageFor('past'),
     state.past.map((p) => filePanel(p, 'past')),
@@ -256,15 +260,23 @@ function questionBody(q) {
   let draft = drafts.get(q.id);
   if (!draft) {
     draft = d ? { answer: d.answer, comment: d.comment, basis: d.basis, from: d.edited ? null : { answer: d.answer, comment: d.comment } }
-      : r.status === 'ready' ? fromSuggestion(r.suggestions[0]) : { answer: '', comment: '', basis: null, from: null };
+      : r.status === 'ready' ? fromSuggestion(r.suggestions[0], q) : { answer: '', comment: '', basis: null, from: null };
   }
   const answer = h('textarea', { id: `${headId(q)}-a`, rows: '3', maxlength: String(MAX_CELL), value: draft.answer, oninput: () => keep() });
   const comment = h('textarea', { id: `${headId(q)}-c`, rows: '2', maxlength: String(MAX_CELL), value: draft.comment, oninput: () => keep() });
   const source = h('p', { class: 'small soft' });
+  const listNote = h('p', { class: 'small soft', id: `${headId(q)}-l` });
   const accept = h('button', { type: 'button', class: 'main', onclick: () => acceptAnswer(q, draft) }, d ? 'Accept the change' : 'Accept this answer');
-  const refresh = () => { accept.disabled = !draft.answer.trim(); source.textContent = draft.basis ? `Taken from ${draft.basis.source}.` : draft.answer ? 'Written by you.' : ''; };
+  const refresh = () => {
+    accept.disabled = !draft.answer.trim(); source.textContent = draft.basis ? `Taken from ${draft.basis.source}.` : draft.answer ? 'Written by you.' : '';
+    if (!q.options) return;
+    const typed = draft.answer.trim().toLowerCase();
+    listNote.textContent = `This cell has a drop-down list: ${q.options.join(', ')}.${draft.fitted ? ' The past answer was shortened to fit it, and the rest moved to the comment.' : ''}${typed && !q.options.some((o) => o.trim().toLowerCase() === typed) ? ` Your answer is not on the list. It will still be written as you typed it.${q.hasComment ? '' : ' This sheet has no comment column, so details cannot be moved out of the answer.'}` : ''}`;
+  };
   const keep = () => { draft.answer = answer.value; draft.comment = comment.value; if (!draft.answer.trim() && !draft.comment.trim()) { draft.basis = null; draft.from = null; } drafts.set(q.id, draft); refresh(); };
-  const choose = (s) => { draft = fromSuggestion(s); drafts.set(q.id, draft); answer.value = draft.answer; comment.value = draft.comment; refresh(); answer.focus(); say('Copied to the answer box. Check it, then accept.'); };
+  const use = (next, message) => { draft = next; drafts.set(q.id, draft); answer.value = draft.answer; comment.value = draft.comment; refresh(); answer.focus(); say(message); };
+  const useParts = () => { const j = joinParts(r.parts, q.options, q.hasComment); use({ ...j, from: { answer: j.answer, comment: j.comment } }, 'All parts copied to the answer box. Check them, then accept.'); };
+  const choose = (s) => { draft = fromSuggestion(s, q); drafts.set(q.id, draft); answer.value = draft.answer; comment.value = draft.comment; refresh(); answer.focus(); say('Copied to the answer box. Check it, then accept.'); };
   refresh();
   const found = h('div');
   const search = h('input', { type: 'search', id: `${headId(q)}-s`, autocomplete: 'off', oninput: () => {
@@ -281,12 +293,24 @@ function questionBody(q) {
   return h('div', { class: 'q-body' },
     q.existing && !d && h('p', { class: 'notice' }, `This cell already holds "${q.existing.slice(0, 200)}". Accepting an answer replaces it.`),
     first ? [h('p', {}, h('span', { class: 'soft small' }, 'New question: '), marked(q.question, first, 'new')), suggestionView(q, first, choose)] : h('p', {}, 'No past answer is similar enough. Search with your own words, or write a new answer.'),
+    r.parts && h('div', { class: 'parts' },
+      h('p', {}, h('strong', {}, 'This question asks about more than one thing. '), 'A past answer was found for each part. Read them, then copy them together if they fit.'),
+      r.parts.map((p) => h('div', { class: 'part' }, h('p', {}, h('strong', {}, `${p.term[0].toUpperCase()}${p.term.slice(1)}: `), p.entry.question),
+        h('div', { class: 'answer' }, p.entry.answer, p.entry.comment ? h('div', { class: 'soft' }, p.entry.comment) : ''),
+        h('div', { class: 'meta' }, h('span', {}, `Score ${Math.round(p.score * 100)} of 100`), h('span', {}, `${p.entry.source.file}, ${p.entry.source.sheet}, row ${p.entry.source.row}`), h('span', {}, p.entry.date || 'No date')),
+        p.notes.length > 0 && h('ul', {}, p.notes.map((n) => h('li', {}, `${n.why}.`))))),
+      h('button', { type: 'button', onclick: useParts }, `Copy all ${r.parts.length} parts to the answer box`)),
     rest.length > 0 && h('details', {}, h('summary', {}, plural(rest.length, 'other suggestion')), rest.map((s) => suggestionView(q, s, choose))),
     h('details', { open: !first }, h('summary', {}, 'Search past questions'), h('label', { class: 'sr', for: `${headId(q)}-s` }, 'Search words'), search, found),
-    h('div', { class: 'write' }, h('label', { for: `${headId(q)}-a` }, 'Your answer'), answer, h('label', { for: `${headId(q)}-c` }, 'Your comment (optional)'), comment, source,
+    h('div', { class: 'write' }, h('label', { for: `${headId(q)}-a` }, 'Your answer'), answer, q.options && listNote, h('label', { for: `${headId(q)}-c` }, 'Your comment (optional)'), comment, source,
       h('div', { class: 'row' }, accept, d && h('button', { type: 'button', onclick: () => { state.decisions.delete(q.id); drafts.delete(q.id); state.unsaved = true; renderReview(); renderExport(); document.getElementById(headId(q))?.focus(); say('Answer no longer accepted.'); } }, 'Undo accept'))));
 }
-const fromSuggestion = (s) => ({ answer: s.entry.answer, comment: s.entry.comment || '', basis: describe(s), from: { answer: s.entry.answer, comment: s.entry.comment || '' } });
+function fromSuggestion(s, q) {
+  let answer = s.entry.answer; let comment = s.entry.comment || ''; let fitted = false;
+  // A cell with a drop-down list gets the matching choice, when the sheet has a comment column for the rest.
+  if (q?.options && q.hasComment) ({ answer, comment, fitted } = fitToOptions(answer, comment, q.options));
+  return { answer, comment, fitted, basis: describe(s), from: { answer, comment } };
+}
 function acceptAnswer(q, draft) {
   state.decisions.set(q.id, { state: 'accepted', question: q.question, answer: draft.answer.trim(), comment: draft.comment.trim(), basis: draft.basis, edited: !!draft.basis && (!draft.from || draft.from.answer.trim() !== draft.answer.trim() || draft.from.comment.trim() !== draft.comment.trim()) });
   drafts.delete(q.id); state.unsaved = true;
@@ -302,7 +326,8 @@ function acceptAnswer(q, draft) {
 
 function renderExport() {
   if (!state.fresh && !state.past.length) { put('export', null); return; }
-  const done = accepted(); const total = work.questions.length; const csv = state.fresh?.file.type === 'csv';
+  const done = accepted(); const total = work.questions.length; const type = state.fresh?.file.type; const csv = type !== 'xlsx';
+  const canProtect = !!globalThis.crypto?.subtle;
   const save = (internal) => {
     const out = exportQuestionnaire(state.fresh.file, state.fresh.sheets.map((s) => s.map), work.questions, done, work.results, { internal });
     download(out.name, out.bytes, out.type);
@@ -313,25 +338,55 @@ function renderExport() {
   put('export', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 4'), h('h2', {}, 'Download')),
     state.fresh && total > 0 && [h('p', {}, done.size === total ? 'Every question has an accepted answer.' : `${plural(total - done.size, 'question')} without an accepted answer will be left as ${total - done.size === 1 ? 'it is' : 'they are'} in the file.`),
       h('div', { class: 'two' },
-        h('div', {}, h('h3', {}, 'To send'), h('p', { class: 'small soft' }, csv ? 'Your CSV with the accepted answers filled in.' : 'The same workbook with only the answer and comment cells changed.'), h('button', { type: 'button', class: 'main', disabled: !done.size, onclick: () => save(false) }, 'Download questionnaire')),
+        h('div', {}, h('h3', {}, 'To send'), h('p', { class: 'small soft' }, type === 'docx' ? 'A CSV table with the questions and your accepted answers. The Word file itself is not filled in, so copy the answers across.' : csv ? 'Your CSV with the accepted answers filled in.' : 'The same workbook with only the answer and comment cells changed.'), h('button', { type: 'button', class: 'main', disabled: !done.size, onclick: () => save(false) }, 'Download questionnaire')),
         h('div', {}, h('h3', {}, 'For your team only'), h('p', { class: 'small soft' }, `${csv ? 'A separate review table' : 'The same workbook plus a review sheet'} with the source, score and warnings for each answer. It names your past files, so do not send it to the customer.`), h('button', { type: 'button', onclick: () => save(true) }, 'Download review copy'))),
       skipped],
+    (work.entries.length > 0 || done.size > 0) && [h('h3', { class: 'actions' }, 'Keep an answer library'),
+      h('p', { class: 'soft small' }, 'One CSV with every past answer in use plus the answers you accepted here, dated today. An accepted answer replaces older answers to the same question. Next time, open this one file in step 1 instead of all the old ones. It is for your team only.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => {
+        const lib = buildLibrary(work.entries, work.questions, done, { today: today(), fileName: state.fresh?.file.name || '' });
+        download(`answer-library-${today()}.csv`, writeCsv(lib.rows), 'text/csv;charset=utf-8');
+        say(`Answer library downloaded with ${plural(lib.total, 'answer')}.`);
+      } }, 'Download answer library'))],
     h('h3', { class: 'actions' }, 'Carry on later'),
-    h('p', { class: 'soft small' }, 'This page forgets everything when you close it. A session file holds all the files you opened and the answers you accepted. It is not encrypted, so keep it somewhere safe.'),
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { download(`answeredbefore-session-${today()}.json`, saveSession(state), 'application/json'); state.unsaved = false; say('Session file downloaded.'); } }, 'Download session file'))));
+    h('p', { class: 'soft small' }, `This page forgets everything when you close it. A session file holds all the files you opened and the answers you accepted.${canProtect ? ` Give a passphrase of at least ${MIN_PASSPHRASE} characters to encrypt it. Without one it is saved as plain text. A forgotten passphrase cannot be recovered, and a short or guessable one gives little protection.` : ' It is not encrypted, so keep it somewhere safe.'}`),
+    h('div', { class: 'row' }, canProtect && h('label', { for: 'pass' }, 'Passphrase (optional)'), canProtect && h('input', { id: 'pass', type: 'password', autocomplete: 'new-password' }),
+      h('button', { type: 'button', onclick: async () => {
+        const pass = document.getElementById('pass')?.value || ''; const note = document.getElementById('pass-note');
+        try {
+          const text = pass ? await protectSession(saveSession(state), pass) : saveSession(state);
+          download(`answeredbefore-session-${today()}.json`, text, 'application/json'); state.unsaved = false;
+          note.textContent = pass ? 'Saved with your passphrase.' : 'Saved without a passphrase, as plain text.'; note.className = 'small soft';
+          say('Session file downloaded.');
+        } catch (e) { note.textContent = e instanceof FileProblem ? e.message : 'The session could not be saved.'; note.className = 'problem'; say(note.textContent); }
+      } }, 'Download session file')),
+    h('p', { id: 'pass-note', class: 'small soft', role: 'status' })));
+}
+
+function renderLocked() {
+  if (!state.locked) { put('locked', null); return; }
+  const input = h('input', { id: 'unlock', type: 'password', autocomplete: 'off' });
+  const note = h('p', { role: 'alert' });
+  const open = async () => {
+    try { openSession(await unlockSession(state.locked, input.value)); state.locked = null; state.message = null; update(); say('Session opened.'); } catch (e) { note.textContent = e instanceof FileProblem ? e.message : 'The session could not be opened.'; note.className = 'problem'; input.focus(); }
+  };
+  put('locked', h('section', {}, h('h2', {}, 'This session file is protected'),
+    h('form', { class: 'row actions', onsubmit: (e) => { e.preventDefault(); open(); } }, h('label', { for: 'unlock' }, 'Passphrase'), input,
+      h('button', { type: 'submit', class: 'main' }, 'Open session'), h('button', { type: 'button', onclick: () => { state.locked = null; renderLocked(); } }, 'Cancel')), note));
+  input.focus();
 }
 
 // ---------- start ----------
 const local = location.protocol === 'file:';
 const root = document.getElementById('app');
-for (const name of ['past', 'fresh', 'review', 'export', 'intro']) parts[name] = h('div');
+for (const name of ['locked', 'past', 'fresh', 'review', 'export']) parts[name] = h('div');
 root.replaceChildren(
   h('header', {}, h('h1', {}, 'You have answered this before'),
     h('p', { class: 'lead' }, 'Fill in a new security questionnaire from answers you have already given. You see the old question, the old answer and why they match, and you decide.'),
     h('div', { class: 'row actions' }, h('button', { type: 'button', onclick: useSamples }, 'Try it with sample files'), picker('Open a saved session', 'session', { accept: '.json' })),
     h('div', { class: 'private' }, h('p', {}, h('strong', {}, 'Your files stay in this browser tab. '), 'The page has no server, no account and no AI service. Its security policy blocks it from sending or loading anything, and it saves nothing in browser storage. Close the tab and everything is gone.'),
       h('p', {}, local ? 'You are using the offline copy.' : ['For sensitive files, ', h('a', { href: 'answeredbefore.html', download: 'answeredbefore.html' }, 'download this page as one HTML file'), ' and open it with your network off. It works the same.']))),
-  parts.past, parts.fresh, parts.review, parts.export,
+  parts.locked, parts.past, parts.fresh, parts.review, parts.export,
   h('footer', { class: 'soft' }, h('p', {}, 'Suggestions come from matching words, not from understanding them. A match can be wrong, and a trap can be missed. ', h('a', { href: 'https://github.com/ragnar-lothbrok/answeredbefore', rel: 'noreferrer' }, 'Source code, measured results and limits'), '.')));
 addEventListener('beforeunload', (e) => { if (state.unsaved) e.preventDefault(); });
 // A file dropped outside the drop areas would otherwise replace this page.

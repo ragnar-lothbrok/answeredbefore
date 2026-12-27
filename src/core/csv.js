@@ -44,6 +44,9 @@ export function looksLikeFormula(value) {
 /** An apostrophe in front makes spreadsheet programs treat the cell as text. */
 export const guard = (value) => (looksLikeFormula(value) ? `'${value}` : String(value ?? ''));
 
+/** Removes the apostrophe that `guard` adds, so a file written here reads back as it was. */
+export const unguard = (value) => (value[0] === "'" && looksLikeFormula(value.slice(1)) ? value.slice(1) : value);
+
 export function writeCsv(rows, delimiter = ',') {
   return '\ufeff' + rows.map((r) => r.map((v) => {
     const s = guard(v);

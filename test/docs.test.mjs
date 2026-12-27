@@ -7,6 +7,8 @@ import { STRONG, POSSIBLE } from '../src/core/match.js';
 import { ROLES } from '../src/core/table.js';
 import { saveSession } from '../src/core/session.js';
 import { MAX_CELL } from '../src/core/xlsx.js';
+import { LIBRARY_HEADER } from '../src/core/library.js';
+import { protectSession, MIN_PASSPHRASE } from '../src/core/session.js';
 
 const read = (name) => readFile(new URL(`../docs/${name}`, import.meta.url), 'utf8');
 const pages = ['index.html', 'formats.html'];
@@ -56,4 +58,16 @@ test('docs: "Run it locally" has the same commands, in the same order, as the RE
   // Both state the same test count.
   const said = [section, part].map((t) => t.match(/pass (\d+)/)[1]);
   assert.equal(said[0], said[1]);
+});
+test('docs: the library columns and the protected session format are the ones the code writes', async () => {
+  const html = await read('formats.html');
+  const library = html.slice(html.indexOf('The answer library'), html.indexOf('<h3>Formula injection</h3>'));
+  for (const column of LIBRARY_HEADER) assert.ok(library.includes(`<td>${column}</td>`), `library column "${column}"`);
+  const wrapped = JSON.parse(await protectSession('{}', 'x'.repeat(MIN_PASSPHRASE)));
+  for (const [key, value] of Object.entries(wrapped.encrypted)) {
+    assert.ok(html.includes(`"${key}": ${['salt', 'iv', 'data'].includes(key) ? '"(' : JSON.stringify(value)}`), `encrypted field "${key}"`);
+  }
+  assert.ok(html.includes(`at least ${MIN_PASSPHRASE} characters`));
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes(`at least ${MIN_PASSPHRASE} characters`) && readme.includes(`${wrapped.encrypted.rounds.toLocaleString('en')} rounds`));
 });

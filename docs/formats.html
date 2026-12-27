@@ -28,9 +28,10 @@
 <thead><tr><th>Type</th><th>Notes</th></tr></thead>
 <tbody>
 <tr><td><code>.xlsx</code></td><td>All sheets are listed. Hidden sheets are left out unless you tick them. Date cells are read as dates.</td></tr>
+<tr><td><code>.docx</code></td><td>Each table in the document is listed as "Table 1", "Table 2" and so on. Text outside tables is ignored. A table inside a cell is read as text in that cell.</td></tr>
 <tr><td><code>.csv</code>, <code>.tsv</code>, <code>.txt</code></td><td>Comma, semicolon, tab or pipe separated. UTF-8, UTF-16 and Windows-1252 text are read.</td></tr>
 </tbody></table></div>
-<p>Old <code>.xls</code> files and password-protected files are refused with a message. Save them as a normal .xlsx first.</p>
+<p>Old <code>.xls</code> and <code>.doc</code> files and password-protected files are refused with a message. Save them as a normal .xlsx or .docx first.</p>
 
 <h3>Columns</h3>
 <p>Each sheet has up to four columns that matter. The page guesses them from the heading row, and you can change every choice.</p>
@@ -48,6 +49,19 @@
 <li>Dates such as <code>2026-09-14</code>, <code>14 Sep 2026</code> and <code>14/09/2026</code> are read. When day and month could be either way round, the older reading is used and the answer is marked.</li>
 <li>Short rows with no question mark and nothing else in them are treated as section headings and left out. You can turn that off.</li>
 </ul>
+<h3>Drop-down lists</h3>
+<p>When the answer cell of an .xlsx question has a drop-down list, the page shows the choices under the answer box.</p>
+<ul>
+<li>A past answer that starts with one of the choices is cut to that choice, and the rest moves to the comment. "Yes, tested twice a year." becomes "Yes" with the comment "Tested twice a year.".</li>
+<li>An answer such as "We do not do this" is fitted to "No" when exactly one choice means no. The full sentence is kept as the comment.</li>
+<li>This only happens when the sheet has a comment column, so no detail is lost.</li>
+<li>If nothing fits, the answer is left as it is and the page says it is not on the list.</li>
+</ul>
+<p>Lists written into the cell rule and lists that point at a range of cells are both read.</p>
+
+<h3>Two-part questions</h3>
+<p>"Is customer data encrypted at rest and in transit?" asks two things. When a question names two scopes of one kind, the page looks for a past answer to each part. If it finds a clean one for every part, it shows them together with a button that copies them into the answer box, one line per part. It never does this for you, and it shows nothing unless every part has an answer.</p>
+
 <p>A small past file can look like this:</p>
 <pre><code>Question,Answer,Comment,Date
 Do employees use multi-factor authentication?,Yes,Hardware keys,2026-09-14
@@ -71,6 +85,7 @@ sso ~ saml ~ oidc</code></pre>
 <ul>
 <li>For .xlsx, the original workbook with only the answer and comment cells changed. Styles, column widths, merged cells, drop-down lists and other sheets are copied as they were.</li>
 <li>For CSV and TSV, the original rows with the answers filled in, using the same separator.</li>
+<li>For Word files, a CSV with the tables that hold questions, one after another, with your answers filled in. The Word file itself is not changed.</li>
 <li>Questions you did not accept are left as they were.</li>
 <li>A cell is skipped, and listed on the page, when it holds a formula, is merged with the question, or would need more than 32,767 characters.</li>
 </ul>
@@ -94,15 +109,32 @@ sso ~ saml ~ oidc</code></pre>
 <tr><td>Things to check</td><td>Warnings that were shown for this match</td></tr>
 </tbody></table></div>
 
+<h3>The answer library, for your team only</h3>
+<p>A CSV named <code>answer-library-</code> and the date. It holds every past answer in use plus the answers you accepted, and it can be opened in step 1 like any past file.</p>
+<div class="scroll"><table>
+<thead><tr><th>Column</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>Question</td><td>The question as it was asked</td></tr>
+<tr><td>Answer</td><td>The answer</td></tr>
+<tr><td>Comment</td><td>The comment, or empty</td></tr>
+<tr><td>Date</td><td>Date of the answer. Today for answers accepted in this visit</td></tr>
+<tr><td>Source</td><td>File, sheet and row the answer came from. Kept for people to read; it is not used when the file is opened again</td></tr>
+</tbody></table></div>
+<ul>
+<li>An answer you accepted replaces older answers to the same question wording.</li>
+<li>The same question with the same answer in several files is kept once, with its newest date.</li>
+<li>Past answers that disagree with each other are all kept, so the page can still warn you about them.</li>
+</ul>
+
 <h3>Formula injection</h3>
 <p>Text that a spreadsheet program could run as a formula starts with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>, possibly after spaces. Plain numbers such as <code>-5</code> are left alone.</p>
 <ul>
-<li>In CSV and TSV, such a cell gets an apostrophe in front. This applies to every cell written, including text that came from the original file.</li>
+<li>In CSV and TSV, such a cell gets an apostrophe in front. This applies to every cell written, including text that came from the original file. When such a CSV is opened here again, that apostrophe is taken off.</li>
 <li>In .xlsx, answers are always stored as text, never as formulas. Text that looks like a formula is also marked to stay text if someone edits the cell later.</li>
 </ul>
 
 <h2>Session file</h2>
-<p>A session file lets you carry on another day. It is a JSON file that you download and open again. It holds every file you opened, so it is as sensitive as they are, and it is <strong>not encrypted</strong>.</p>
+<p>A session file lets you carry on another day. It is a JSON file that you download and open again. It holds every file you opened, so it is as sensitive as they are. It is plain text unless you give a passphrase.</p>
 <pre><code>{
   "format": "answeredbefore-session",
   "version": 1,
@@ -136,6 +168,26 @@ sso ~ saml ~ oidc</code></pre>
 <tr><td><code>basis</code></td><td>The past answer that was used, or <code>null</code> for an answer written by hand.</td></tr>
 </tbody></table></div>
 <p>When a session is opened, every field is checked. A file that is damaged or from another version is refused. An accepted answer is dropped if the question in that row has changed.</p>
+
+<h3>With a passphrase</h3>
+<p>If you type a passphrase of at least 12 characters before downloading, the session is encrypted in your browser and the file looks like this instead:</p>
+<pre><code>{
+  "format": "answeredbefore-session",
+  "version": 1,
+  "encrypted": {
+    "cipher": "AES-256-GCM",
+    "kdf": "PBKDF2-SHA256",
+    "rounds": 600000,
+    "salt": "(16 random bytes, base64)",
+    "iv": "(12 random bytes, base64)",
+    "data": "(the session above, encrypted, base64)"
+  }
+}</code></pre>
+<ul>
+<li>The key is made from the passphrase and the salt. The passphrase is never stored.</li>
+<li>A wrong passphrase and a changed file give the same message, and nothing is opened.</li>
+<li>The protection is only as good as the passphrase. A forgotten passphrase cannot be recovered.</li>
+</ul>
 
 <h2>Sample files</h2>
 <p>Three files with invented companies come with the tool, and the "Try it with sample files" button opens them:</p>
