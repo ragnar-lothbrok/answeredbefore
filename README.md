@@ -27,6 +27,246 @@ More to read: [overview and file formats](https://ragnar-lothbrok.github.io/answ
 - Keeps files in memory only, blocks its own network requests, and works offline as one HTML file.
 - Saves your work as a session file you download, encrypted if you give a passphrase.
 
+## Architecture and design
+
+answeredbefore is one web page with no server behind it. There is no database. Files go in from your disk, the work happens in the browser tab, and files come out as downloads.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph disk["Your computer"]
+    inFiles["Past and new questionnaires: xlsx, docx, csv"]
+    outFiles["Downloads: filled questionnaire, review copy, answer library, session file"]
+  end
+  subgraph tab["Browser tab, memory only"]
+    page["Page: the four steps"]
+    reading["File reading"]
+    matching["Matching"]
+    checks["Checks: traps, conflicts, age"]
+    exporting["Export"]
+    session["Session and library"]
+  end
+  subgraph outside["Outside the browser"]
+    pages["GitHub Pages: one HTML file, docs pages, samples"]
+    actions["GitHub Actions: tests, build, deploy"]
+  end
+  pages -->|"page load, the only request"| page
+  inFiles -->|"you choose the files"| reading
+  reading --> page
+  page --> matching
+  matching --> checks
+  checks --> page
+  page --> exporting
+  page --> session
+  exporting -->|"you click download"| outFiles
+  session -->|"you click download"| outFiles
+  actions -->|"publishes dist"| pages
+```
+
+No arrow leaves the browser tab except downloads to your own disk. The page's content security policy has `connect-src 'none'`, so the browser itself refuses any request the page might try to make after it has loaded. Opened from disk as `answeredbefore.html`, the page needs no network at all.
+
+| Part | What it does | Code |
+| --- | --- | --- |
+| Page | Shows the four steps, keeps all state in memory, redraws after each change | `src/ui/` |
+| File reading | Opens .xlsx, .docx, .csv and .tsv files as sheets of rows, guesses the columns, reads dates and drop-down lists | `src/core/table.js`, `xlsx.js`, `docx.js`, `csv.js`, `dates.js` |
+| Matching | Splits questions into weighted words, applies synonyms and spelling fixes, scores each new question against the past ones | `src/core/text.js`, `synonyms.js`, `match.js` |
+| Checks | Finds opposite meaning, different numbers and different scope, past answers that disagree, old or unfinished answers, and two-part questions | `src/core/traps.js`, `match.js` |
+| Export | Writes accepted answers into the original file, builds the review sheet, fits answers to drop-down lists, guards against formula injection | `src/core/export.js`, `xlsx.js`, `options.js`, `csv.js` |
+| Session and library | Builds the session file, with optional encryption, and the answer library | `src/core/session.js`, `library.js` |
+| Build | Bundles the page, its script and its styles into one HTML file and writes the security policy with their hashes | `scripts/build.mjs` |
+| GitHub Actions | Runs the tests on every push, then publishes `dist/` to GitHub Pages | `.github/workflows/ci.yml` |
+| GitHub Pages | Serves the built page, the docs pages and the sample files. It never receives anything from the page | `dist/` (built), `docs/`, `samples/` |
+
+### Main flows
+
+Filling in a new questionnaire:
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Page
+  participant Reading as File reading
+  participant Matching as Matching and checks
+  participant Export
+  User->>Page: Choose past questionnaires
+  Page->>Reading: Open files, guess columns
+  Reading-->>Page: Past answers with source and date
+  User->>Page: Choose the new questionnaire
+  Page->>Reading: Open file, find questions
+  Reading-->>Page: Questions, with drop-down choices if any
+  Page->>Matching: Score every question against the past answers
+  Matching-->>Page: Suggestions, each marked ready, check or none
+  User->>Page: Read a suggestion, edit, accept
+  Page-->>User: Progress, next question
+  User->>Page: Download questionnaire
+  Page->>Export: Accepted answers and the original file
+  Export-->>User: Same file with only the answer cells changed
+```
+
+Saving a session with a passphrase and opening it again:
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Page
+  participant Session
+  participant Crypto as Browser crypto
+  User->>Page: Type a passphrase, download session
+  Page->>Session: Files, column choices, accepted answers, settings
+  Session->>Crypto: Derive key with PBKDF2, encrypt with AES-256-GCM
+  Crypto-->>Session: Encrypted data
+  Session-->>User: Session file, downloaded
+  User->>Page: Open the session file later
+  Page-->>User: Ask for the passphrase
+  User->>Page: Passphrase
+  Page->>Session: Unlock
+  Session->>Crypto: Derive key, decrypt
+  alt Passphrase is right
+    Crypto-->>Session: Session data
+    Session-->>Page: Files, choices and answers, each field checked
+  else Wrong passphrase or changed file
+    Crypto-->>Session: Failure
+    Session-->>Page: One message, nothing is opened
+  end
+```
+
+### Data model
+
+There is no database. These are the structures the code works with, all held in memory:
+
+```mermaid
+classDiagram
+  class OpenedFile {
+    name
+    type
+    bytes
+    delimiter
+    warning
+  }
+  class Sheet {
+    name
+    hidden
+    rows
+    lists
+  }
+  class SheetChoice {
+    use
+    date
+    includeHeadings
+  }
+  class ColumnMap {
+    headerRow
+    question
+    answer
+    comment
+    date
+  }
+  class PastAnswer {
+    question
+    answer
+    comment
+    date
+    unclearDate
+    source
+  }
+  class NewQuestion {
+    id
+    sheet
+    sheetName
+    row
+    question
+    existing
+    options
+    hasComment
+  }
+  class Result {
+    status
+    parts
+  }
+  class Suggestion {
+    score
+    matched
+    traps
+    notes
+    onlyNew
+    onlyPast
+    alsoIn
+  }
+  class Decision {
+    state
+    question
+    answer
+    comment
+    edited
+  }
+  class Basis {
+    question
+    source
+    date
+    score
+    matched
+    warnings
+  }
+  class Settings {
+    maxMonths
+    watch
+    synonyms
+  }
+  OpenedFile "1" --> "1..*" Sheet : has
+  Sheet "1" --> "1" SheetChoice : configured by
+  SheetChoice "1" --> "1" ColumnMap : map
+  Sheet "1" --> "*" PastAnswer : read from a past file
+  Sheet "1" --> "*" NewQuestion : read from the new file
+  NewQuestion "1" --> "1" Result : gets
+  Result "1" --> "0..5" Suggestion : suggestions
+  Suggestion "1" --> "1" PastAnswer : entry
+  NewQuestion "1" --> "0..1" Decision : accepted as
+  Decision "1" --> "0..1" Basis : taken from
+```
+
+- `type` is `xlsx`, `docx` or `csv`. `rows` is a table of text cells. `lists` holds the drop-down lists of an .xlsx sheet.
+- A `ColumnMap` holds column numbers counted from 0, with -1 for "none". `SheetChoice.date` is used for past files and `includeHeadings` for the new file.
+- A `PastAnswer.source` is the file name, sheet name and row it came from.
+- A `NewQuestion.id` is its sheet number and row number, which is also the key of its `Decision`.
+- `Result.status` is `ready`, `check` or `none`. `parts` is filled only for a two-part question.
+- A `Decision` exists only for an accepted answer. Its `Basis` is a text summary of the past answer that was used, and is empty for an answer written by hand.
+- `Settings` holds the age limit in months, the watch words and the synonym list.
+
+Where state is kept:
+
+| State | Kept in |
+| --- | --- |
+| Opened files, column choices, accepted answers, settings | Variables in the page's script. Gone when the tab closes |
+| Text typed but not yet accepted | Memory, per question |
+| Anything in cookies, localStorage, sessionStorage or IndexedDB | Nothing. The page never writes to them |
+| Work to carry on later | A session file, only when you download one |
+
+Files read and written:
+
+| File | Read | Written |
+| --- | --- | --- |
+| Questionnaire as .xlsx | Yes | Yes, as the same workbook with the answer and comment cells changed |
+| Questionnaire as .csv or .tsv | Yes | Yes, with the same separator |
+| Questionnaire as .docx | Tables only | No. A CSV table is written instead |
+| Review copy | No | An extra sheet in the .xlsx, or a separate CSV |
+| Answer library, CSV | Yes, as a past file | Yes |
+| Session file, JSON, plain or encrypted | Yes | Yes |
+
+The [formats page](https://ragnar-lothbrok.github.io/answeredbefore/docs/formats.html) lists the columns and fields of each file.
+
+### Design decisions
+
+- **No server.** Past questionnaires describe how a company protects itself, so they should not be uploaded anywhere. Everything runs in the tab.
+- **One HTML file.** The script and styles are built into the page, so it can be saved and used offline, and the security policy can allow exactly that script and nothing else.
+- **Memory only.** Every page under the same GitHub Pages address shares browser storage, so the page stores nothing there. Saving is a file you download.
+- **Word matching, not a language model.** Each suggestion can be explained by the words that matched, and nothing has to be installed or sent to a service.
+- **A person accepts every answer.** A match is only a similar question. There is no "accept all", and look-alike questions are shown but never placed in the answer box.
+- **Patch the workbook instead of rebuilding it.** Export changes only the answer cells in the original .xlsx, so styles, merged cells and drop-downs survive without a spreadsheet library that understands all of them.
+- **Core code has no browser code.** `src/core/` runs under Node, so file reading, matching and export are tested without a browser.
+- **One small runtime library.** Only fflate, for zip files. Encryption uses the browser's own crypto.
+- **Two downloads.** The copy to send holds only answers. Sources and scores go in a separate team copy, because they name other customers' files.
+
 ## Requirements
 
 To use it: a current desktop or mobile browser. It has been checked in Chromium only.
