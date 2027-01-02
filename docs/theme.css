@@ -1,0 +1,21 @@
+/* The card catalogue theme: green enamel cabinet, buff index cards, brass label holders, stamp ink.
+   This is its only home. The tool and the docs pages both use this file. */
+:root{
+color-scheme:light dark;
+--cabinet:light-dark(#c5cfc3,#121815);--drawer:light-dark(#3c5247,#26352d);--drawer-deep:light-dark(#2e4137,#1b2620);--drawer-ink:light-dark(#f3f1e4,#e9e6d6);
+--card:light-dark(#fcfaf1,#212a25);--card-back:light-dark(#efebdc,#1a221e);--ink:light-dark(#1d2520,#ece8d9);--soft:light-dark(#4b564e,#b3b9ab);
+--edge:light-dark(#8f9a8e,#4a594f);--control:light-dark(#6f7b70,#7f8d83);--rule:light-dark(#bfd3dc,#324850);--margin:light-dark(#c2473a,#c9665a);
+--brass:light-dark(#a07a26,#c9a24a);--link:light-dark(#234e8c,#a9c3f2);--main:light-dark(#234e8c,#a9c3f2);--on-main:light-dark(#fff,#10203a);
+--ink-ready:light-dark(#2b4a9b,#aabdf7);--ink-check:light-dark(#7a4a00,#eebd66);--ink-trap:light-dark(#a3271b,#ff9d8e);--ink-ok:light-dark(#1b6138,#8bd6a3);
+--tint-check:light-dark(#f8e8c4,#3a2d12);--tint-trap:light-dark(#f8dcd5,#43211c);--tint-mark:light-dark(#d9e2f7,#2c3c61);--tint-ok:light-dark(#dcecdc,#1b3a27);
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+--type:"Courier Prime","Courier New",Courier,"Nimbus Mono PS",monospace;
+--sans:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:36px;--s7:56px;--radius:3px;--quick:.16s
+}
+/* One tick box turns the system setting around, so the switch needs no script and nothing is stored. */
+@media (prefers-color-scheme:light){:root:has(#theme:checked){color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root:has(#theme:checked){color-scheme:light}}
+.theme{display:inline-flex;align-items:center;gap:var(--s2);min-height:40px;cursor:pointer;color:var(--drawer-ink);font:600 .9375rem var(--sans)}
+.theme input{appearance:none;color:inherit;width:44px;height:24px;margin:0;flex:none;border:2px solid currentColor;border-radius:var(--radius);background:linear-gradient(currentColor,currentColor) 3px center/14px 14px no-repeat;cursor:pointer}
+.theme input:checked{background-position:calc(100% - 3px) center}

@@ -4,21 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
-<title>answeredbefore: files and formats</title>
-<meta name="description" content="The files answeredbefore reads and writes: questionnaires, the synonym list, the review sheet and the session file.">
+<title>Security questionnaire formats: Excel, Word and CSV</title>
+<meta name="description" content="Which security questionnaire files answeredbefore opens and writes: columns, drop-down lists, Word form fields, the answer library and sessions.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/answeredbefore/docs/formats.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="answeredbefore">
+<meta property="og:title" content="Security questionnaire formats: Excel, Word and CSV">
+<meta property="og:description" content="Which security questionnaire files answeredbefore opens and writes: columns, drop-down lists, Word form fields, the answer library and sessions.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/formats.html">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A new security question on an index card, with its past answer and a row of stamps that shows how well it matches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Security questionnaire formats: Excel, Word and CSV">
+<meta name="twitter:description" content="Which security questionnaire files answeredbefore opens and writes: columns, drop-down lists, Word form fields, the answer library and sessions.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-<nav aria-label="Documentation">
+<header class="mast"><nav aria-label="Documentation" class="wrap">
 <span class="name">answeredbefore</span>
 <a href="index.html">Overview</a>
 <a href="formats.html" aria-current="page">Files and formats</a>
 <a href="index.html#run-locally">Run it locally</a>
 <a href="../">Open the tool</a>
 <a href="https://github.com/ragnar-lothbrok/answeredbefore">Source</a>
-</nav>
+<label class="theme"><input type="checkbox" id="theme" role="switch">Switch light and dark</label>
+</nav></header>
+<div class="wrap">
 <main>
 <h1>Files and formats</h1>
 <p class="lead">answeredbefore has no server and no API. Everything goes in and out as files. This page describes each one.</p>
@@ -28,7 +44,7 @@
 <thead><tr><th>Type</th><th>Notes</th></tr></thead>
 <tbody>
 <tr><td><code>.xlsx</code></td><td>All sheets are listed. Hidden sheets are left out unless you tick them. Date cells are read as dates.</td></tr>
-<tr><td><code>.docx</code></td><td>Each table in the document is listed as "Table 1", "Table 2" and so on. Text outside tables is ignored. A table inside a cell is read as text in that cell.</td></tr>
+<tr><td><code>.docx</code></td><td>Each table in the document is listed as "Table 1", "Table 2" and so on. Text outside tables is ignored. A table inside a cell is read as text in that cell. The grey hint in an empty form field is not taken for an answer.</td></tr>
 <tr><td><code>.csv</code>, <code>.tsv</code>, <code>.txt</code></td><td>Comma, semicolon, tab or pipe separated. UTF-8, UTF-16 and Windows-1252 text are read.</td></tr>
 </tbody></table></div>
 <p>Old <code>.xls</code> and <code>.doc</code> files and password-protected files are refused with a message. Save them as a normal .xlsx or .docx first.</p>
@@ -50,14 +66,14 @@
 <li>Short rows with no question mark and nothing else in them are treated as section headings and left out. You can turn that off.</li>
 </ul>
 <h3>Drop-down lists</h3>
-<p>When the answer cell of an .xlsx question has a drop-down list, the page shows the choices under the answer box.</p>
+<p>When the answer cell of an .xlsx or .docx question has a drop-down list, the page shows the choices under the answer box.</p>
 <ul>
 <li>A past answer that starts with one of the choices is cut to that choice, and the rest moves to the comment. "Yes, tested twice a year." becomes "Yes" with the comment "Tested twice a year.".</li>
 <li>An answer such as "We do not do this" is fitted to "No" when exactly one choice means no. The full sentence is kept as the comment.</li>
 <li>This only happens when the sheet has a comment column, so no detail is lost.</li>
 <li>If nothing fits, the answer is left as it is and the page says it is not on the list.</li>
 </ul>
-<p>Lists written into the cell rule and lists that point at a range of cells are both read.</p>
+<p>In Excel, lists are read when they are written into the cell rule, point at a range of cells or a whole column, or use a named range. Lists worked out by a formula such as INDIRECT are not. In Word, drop-down and combo box fields are read. A Word drop-down takes only its own choices, so any other answer is reported instead of written.</p>
 
 <h3>Two-part questions</h3>
 <p>"Is customer data encrypted at rest and in transit?" asks two things. When a question names two scopes of one kind, the page looks for a past answer to each part. If it finds a clean one for every part, it shows them together with a button that copies them into the answer box, one line per part. It never does this for you, and it shows nothing unless every part has an answer.</p>
@@ -85,9 +101,11 @@ sso ~ saml ~ oidc</code></pre>
 <ul>
 <li>For .xlsx, the original workbook with only the answer and comment cells changed. Styles, column widths, merged cells, drop-down lists and other sheets are copied as they were.</li>
 <li>For CSV and TSV, the original rows with the answers filled in, using the same separator.</li>
-<li>For Word files, a CSV with the tables that hold questions, one after another, with your answers filled in. The Word file itself is not changed.</li>
+<li>For Word files, the original document with only the answer and comment cells changed. An answer takes over the text formatting of its cell, and a form field stays a form field.</li>
+<li>A Word table without an answer column gets one at the right. The other columns become a quarter narrower, so the table keeps its width.</li>
 <li>Questions you did not accept are left as they were.</li>
 <li>A cell is skipped, and listed on the page, when it holds a formula, is merged with the question, or would need more than 32,767 characters.</li>
+<li>In Word, a cell is also skipped and listed when it is merged with the row above, or holds a tick box, a date field, several form fields, a locked or linked field, an old-style form field, a picture, another table or tracked changes.</li>
 </ul>
 
 <h3>The review copy, for your team only</h3>

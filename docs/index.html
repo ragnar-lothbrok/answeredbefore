@@ -4,26 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
-<title>answeredbefore: what it is</title>
-<meta name="description" content="What answeredbefore does, who it is for, and how its parts fit together.">
+<title>Security questionnaire answers: how to reuse them</title>
+<meta name="description" content="How to reuse past security questionnaire answers in a new Excel, Word or CSV file: the four steps, how matching works, and where it can be wrong.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/answeredbefore/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="answeredbefore">
+<meta property="og:title" content="Security questionnaire answers: how to reuse them">
+<meta property="og:description" content="How to reuse past security questionnaire answers in a new Excel, Word or CSV file: the four steps, how matching works, and where it can be wrong.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A new security question on an index card, with its past answer and a row of stamps that shows how well it matches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Security questionnaire answers: how to reuse them">
+<meta name="twitter:description" content="How to reuse past security questionnaire answers in a new Excel, Word or CSV file: the four steps, how matching works, and where it can be wrong.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-<nav aria-label="Documentation">
+<header class="mast"><nav aria-label="Documentation" class="wrap">
 <span class="name">answeredbefore</span>
 <a href="index.html" aria-current="page">Overview</a>
 <a href="formats.html">Files and formats</a>
 <a href="index.html#run-locally">Run it locally</a>
 <a href="../">Open the tool</a>
 <a href="https://github.com/ragnar-lothbrok/answeredbefore">Source</a>
-</nav>
+<label class="theme"><input type="checkbox" id="theme" role="switch">Switch light and dark</label>
+</nav></header>
+<div class="wrap">
 <main>
 <h1>Reuse the security answers you have already written</h1>
 <p class="lead">answeredbefore is a web page that fills in a new security questionnaire from your past ones. It shows the old question, the old answer and the words that matched, and you accept or change each answer yourself.</p>
 <p><a class="button" href="../">Open the tool</a></p>
-<div class="note"><p><strong>Your files stay in your browser tab.</strong> There is no server, no account and no AI service. The page blocks its own network requests, saves nothing in browser storage, and can be downloaded as one HTML file that works offline.</p></div>
+<div class="note"><p><strong>Your files stay in your browser tab.</strong> There is no server, no account and no outside service. The page blocks its own network requests, saves nothing in browser storage, and can be downloaded as one HTML file that works offline.</p></div>
 
 <h2>Who it is for</h2>
 <ul>
@@ -41,6 +57,10 @@
 <li><strong>Download</strong><span>Get the new file with your accepted answers in place.</span></li>
 </ol>
 
+<p><img src="diagrams/how-you-use-it.svg" alt="The four steps, the three kinds of result in the review step, and the answer library that feeds the next round"></p>
+<p>The <a href="https://github.com/ragnar-lothbrok/answeredbefore#how-to-use-it">README</a> explains each step, every label in the review list and what to do when something looks wrong.</p>
+<p><img src="screenshots/review.png" alt="One question opened in the review step, with the past question, its answer, the matched words and the answer box"></p>
+
 <h2>Main features</h2>
 <ul>
 <li>Reads Excel (.xlsx), CSV and TSV files, and tables in Word (.docx) files, with several files and several sheets at once.</li>
@@ -53,7 +73,7 @@
 <li>Fits a past answer to a cell's drop-down list: "Yes, AES-256" becomes "Yes" with the detail in the comment.</li>
 <li>Spots a question that asks about two things, such as "at rest and in transit", and offers a past answer for each part.</li>
 <li>Builds an answer library: one CSV to open next time instead of all the old files.</li>
-<li>Writes answers back into the original .xlsx and changes only the answer and comment cells.</li>
+<li>Writes answers back into the original .xlsx or .docx and changes only the answer and comment cells.</li>
 <li>Offers a second download for your team, with a review sheet that lists the source and score of each answer.</li>
 <li>Guards against spreadsheet formula injection in everything it writes.</li>
 <li>Saves your work only as a session file that you download, encrypted if you give a passphrase.</li>
@@ -94,17 +114,18 @@
 <p>The test set is small and invented, so real questionnaires will be harder. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#measured-results">README</a> has the full table.</p>
 
 <h2>How the parts fit</h2>
+<p><img src="diagrams/architecture.svg" alt="Architecture: files go from your computer into the browser tab and come back as downloads"></p>
 <div class="scroll"><table>
 <thead><tr><th>Part</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>File reading</td><td>Opens .xlsx, CSV and TSV files into sheets of rows, and finds the columns.</td></tr>
+<tr><td>File reading</td><td>Opens .xlsx, .docx, CSV and TSV files into sheets of rows, and finds the columns.</td></tr>
 <tr><td>Matching</td><td>Turns questions into weighted words and scores each new question against the past ones.</td></tr>
 <tr><td>Checks</td><td>Looks for opposite meaning, different numbers and different scope, and compares past answers with each other.</td></tr>
 <tr><td>Export</td><td>Writes accepted answers into the original file, and builds the review sheet and the answer library.</td></tr>
 <tr><td>Page</td><td>The four steps you see. It is built into one HTML file with its script and styles inside.</td></tr>
 </tbody></table></div>
 <p>Everything runs in the browser tab. The only outside code is a small zip library, which is built into the same HTML file.</p>
-<p>The <a href="https://github.com/ragnar-lothbrok/answeredbefore#architecture-and-design">README</a> has the architecture diagram, the main flows and the data model.</p>
+<p>The <a href="https://github.com/ragnar-lothbrok/answeredbefore#architecture-and-design">README</a> also has the main flows and the data model. All diagrams are in one <a href="diagrams/answeredbefore.drawio">draw.io file</a> that you can edit.</p>
 
 <h2 id="run-locally">Run it locally</h2>
 <p>You need Git, Node.js 20 or newer, and Python 3 (used here only as a small web server).</p>
@@ -117,17 +138,17 @@ cd answeredbefore</code></pre></li>
 <p>It ends with a line like <code>added 3 packages</code>.</p></li>
 <li><p>Build the page:</p>
 <pre><code>npm run build</code></pre>
-<p>It prints <code>dist/index.html 119 KB</code>. The whole tool is that one file. The samples and these docs pages are put next to it in <code>dist/</code>.</p></li>
+<p>It prints <code>dist/index.html 141 KB</code>. The whole tool is that one file. The samples and these docs pages are put next to it in <code>dist/</code>.</p></li>
 <li><p>Serve it:</p>
 <pre><code>python3 -m http.server 4387 --bind 127.0.0.1 --directory dist</code></pre>
 <p>It prints <code>Serving HTTP on 127.0.0.1 port 4387 (http://127.0.0.1:4387/) ...</code> and keeps running.</p></li>
-<li><p>Open <code>http://127.0.0.1:4387/</code> and press "Try it with sample files". You should see 19 questions in step 3. These docs pages are at <code>http://127.0.0.1:4387/docs/</code>.</p></li>
+<li><p>Open <code>http://127.0.0.1:4387/</code> . The sample files are already open, with 19 questions in step 3. These docs pages are at <code>http://127.0.0.1:4387/docs/</code>.</p></li>
 </ol>
 <p>There is no sign-in and no database. You can skip step 4 and open <code>dist/answeredbefore.html</code> straight from disk instead.</p>
 <h3>Run the tests</h3>
 <pre><code>npm test
 npm run eval</code></pre>
-<p><code>npm test</code> ends with <code>pass 60</code> and <code>fail 0</code>. <code>npm run eval</code> prints the match quality numbers. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#tests">README</a> lists one more check for exported workbooks.</p>
+<p><code>npm test</code> ends with <code>pass 76</code> and <code>fail 0</code>. <code>npm run eval</code> prints the match quality numbers. The <a href="https://github.com/ragnar-lothbrok/answeredbefore#tests">README</a> lists two more checks, for exported files and for other browsers.</p>
 <h3>Stop it</h3>
 <p>Press Ctrl+C in the terminal where the server runs. After a change in <code>src/</code>, run <code>npm run build</code> again and reload the page.</p>
 
@@ -135,9 +156,9 @@ npm run eval</code></pre>
 <ul>
 <li>It matches words, not meaning, and it can miss a trap worded in a way it does not know.</li>
 <li>English only.</li>
-<li>Word files: only tables are read, and answers are not written back into the Word file.</li>
+<li>Word files: only tables are read. Cells with tick boxes, pictures or tracked changes are left alone and listed.</li>
 <li>Old .xls and .doc files, PDF, web portals and password-protected files cannot be opened.</li>
-<li>Checked in Chromium only. Exported files were opened with a second spreadsheet library, not with Excel itself.</li>
+<li>Checked in Chromium, Firefox and WebKit, and with Excel and Word for Mac. Not checked on Windows or with screen readers.</li>
 <li>It does not know whether a past answer is still true.</li>
 </ul>
 <p>See <a href="formats.html">Files and formats</a> for what it reads and writes.</p>

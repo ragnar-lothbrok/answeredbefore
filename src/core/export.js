@@ -1,5 +1,6 @@
 import { writeCsv } from './csv.js';
 import { patchXlsx } from './xlsx.js';
+import { patchDocx } from './docx.js';
 import { strToU8 } from 'fflate';
 
 export const REVIEW_HEADER = ['Sheet', 'Row', 'Question', 'Your answer', 'Your comment', 'State', 'Past question used', 'Source file', 'Answer date', 'Score', 'Matched words', 'Things to check'];
@@ -59,18 +60,15 @@ export function exportQuestionnaire(file, maps, questions, decisions, suggestion
     const { bytes, skipped } = patchXlsx(file.bytes, edits, { review: internal ? reviewRows(questions, decisions, suggestions) : null });
     return { name: `${stem} - ${suffix}.xlsx`, bytes, skipped, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }
+  if (file.type === 'docx' && !internal) {
+    const { bytes, skipped } = patchDocx(file.bytes, edits);
+    return { name: `${stem} - ${suffix}.docx`, bytes, skipped, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  }
   let rows;
   if (internal) rows = reviewRows(questions, decisions, suggestions);
   else {
-    // A CSV has one table. A Word file can have several: the ones with questions follow each other, with an empty row between.
-    const used = file.sheets.length === 1 ? [0] : [...new Set(questions.map((q) => q.sheet))].sort((a, b) => a - b);
-    rows = [];
-    for (const index of used) {
-      const table = file.sheets[index].rows.map((r) => [...r]);
-      for (const e of edits) if (e.sheet === index) { while (table[e.row].length <= e.column) table[e.row].push(''); table[e.row][e.column] = e.text; }
-      if (rows.length) rows.push([]);
-      rows.push(...table);
-    }
+    rows = file.sheets[0].rows.map((r) => [...r]);
+    for (const e of edits) { while (rows[e.row].length <= e.column) rows[e.row].push(''); rows[e.row][e.column] = e.text; }
   }
   const ext = file.delimiter === '\t' ? 'tsv' : 'csv';
   return { name: `${stem} - ${suffix}.${ext}`, bytes: strToU8(writeCsv(rows, file.delimiter)), skipped: [], type: 'text/csv;charset=utf-8' };

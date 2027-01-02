@@ -129,10 +129,12 @@ test('unfinished answers and watch words hold back the draft', () => {
 test('5,000 past answers and 300 questions stay quick', () => {
   const nouns = ['server', 'laptop', 'database', 'network', 'office', 'backup', 'contract', 'token', 'mailbox', 'firewall'];
   const lib = Array.from({ length: 5000 }, (_, i) => entry(`Is the ${nouns[i % 10]} ${nouns[(i * 7) % 10]} item${i} reviewed by team${i % 97}?`, 'Yes'));
-  const start = performance.now();
+  // Processor time, not time on the clock, so a busy computer does not fail the test.
+  const start = process.cpuUsage();
   const m = createMatcher(lib, DEFAULT_SYNONYMS);
   for (let i = 0; i < 300; i++) suggest(m, `Is the ${nouns[i % 10]} item${i} reviewed?`, options);
-  assert.ok(performance.now() - start < 15000, `${performance.now() - start} ms`);
+  const ms = process.cpuUsage(start).user / 1000;
+  assert.ok(ms < 15000, `${ms} ms`);
 });
 
 test('measured quality matches the README', () => {

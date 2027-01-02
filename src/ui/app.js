@@ -1,5 +1,5 @@
 import { openFile, guessColumns, readAnswers, readQuestions, columnLabel, ROLES } from '../core/table.js';
-import { createMatcher, suggest, findConflicts, indexConflicts, answerNotes } from '../core/match.js';
+import { STRONG, createMatcher, suggest, findConflicts, indexConflicts, answerNotes } from '../core/match.js';
 import { findTraps } from '../core/traps.js';
 import { DEFAULT_SYNONYMS } from '../core/synonyms.js';
 import { exportQuestionnaire, describe } from '../core/export.js';
@@ -15,7 +15,7 @@ import sampleHealth from '../../samples/past-quillmark-health-2026.csv';
 import sampleNew from '../../samples/new-tessaby-freight-review.xlsx';
 
 // Everything lives in these variables. Nothing is written to browser storage.
-const state = { past: [], fresh: null, decisions: new Map(), settings: { maxMonths: 12, watch: '', synonyms: DEFAULT_SYNONYMS }, filter: 'todo', open: null, page: 0, unsaved: false, message: null };
+const state = { past: [], fresh: null, decisions: new Map(), settings: { maxMonths: 12, watch: '', synonyms: DEFAULT_SYNONYMS }, filter: 'todo', open: null, page: 0, unsaved: false, message: null, demo: false, stamped: null };
 let work = null; // what is worked out from the files: { entries, matcher, conflicts, questions, headings, results }
 const drafts = new Map(); // text typed but not accepted yet
 const PAGE = 40;
@@ -46,37 +46,48 @@ function setFresh(file) {
   if (!sheets.some((s) => s.use)) sheets.forEach((s, i) => { s.use = s.map.question >= 0 && !file.sheets[i].hidden; });
   state.fresh = { file, sheets }; state.decisions = new Map(); drafts.clear(); state.open = null; state.page = 0; state.filter = 'todo'; state.unsaved = false;
 }
+function clearAll() {
+  Object.assign(state, { past: [], fresh: null, decisions: new Map(), open: null, page: 0, filter: 'todo', unsaved: false, message: null, demo: false });
+  state.settings.watch = ''; drafts.clear();
+}
 async function take(files, kind) {
   const problems = [];
-  if (kind === 'fresh' && accepted().size && !confirm('Opening another questionnaire clears the answers you have accepted here. Continue?')) return;
+  if (kind === 'fresh' && !state.demo && accepted().size && !confirm('Opening another questionnaire clears the answers you have accepted here. Continue?')) return;
+  const busy = document.getElementById('busy'); busy.hidden = false;
+  await new Promise((done) => setTimeout(done, 20)); // lets the browser draw the message first
   for (const f of files) {
     try {
       if (kind !== 'session' && /\.json$/i.test(f.name)) throw new FileProblem('This looks like a saved session. Use "Open a saved session" for it.');
       const bytes = new Uint8Array(await f.arrayBuffer());
       if (kind === 'session') { const text = new TextDecoder().decode(bytes); if (isProtected(text)) state.locked = text; else openSession(text); }
-      else if (kind === 'fresh') setFresh(openFile(f.name, bytes));
-      else addPast(openFile(f.name, bytes));
+      else {
+        const file = openFile(f.name, bytes);
+        // The samples make room as soon as the first file of your own can be read, so the two never mix.
+        if (state.demo) clearAll();
+        if (kind === 'fresh') setFresh(file); else addPast(file);
+      }
     } catch (e) { problems.push(`${f.name}: ${e instanceof FileProblem ? e.message : 'This file could not be read.'}`); if (!(e instanceof FileProblem)) console.error(e); }
   }
   state.message = problems.length ? { kind, problems } : null;
-  update();
+  update(); busy.hidden = true;
   say(problems.length ? problems.join(' ') : `${plural(files.length, 'file')} opened.`);
 }
 function openSession(text) {
   const s = loadSession(text, openFile);
-  Object.assign(state, { past: s.past, fresh: s.fresh, decisions: s.decisions, open: null, page: 0, filter: 'todo', unsaved: false });
+  Object.assign(state, { past: s.past, fresh: s.fresh, decisions: s.decisions, open: null, page: 0, filter: 'todo', unsaved: false, demo: false });
   state.settings = { ...s.settings, synonyms: s.settings.synonyms ?? DEFAULT_SYNONYMS };
   drafts.clear();
 }
-function useSamples() {
-  if (state.past.length || state.fresh) { if (!confirm('This replaces the files you have open with the samples. Continue?')) return; }
-  state.past = []; state.message = null;
+function useSamples(event) {
+  if (!state.demo && (state.past.length || state.fresh)) { if (!confirm('This replaces the files you have open with the samples. Continue?')) return; }
+  clearAll(); state.demo = true;
   state.settings.watch = 'Quillmark, Orrenfield';
   addPast(openFile('past-orrenfield-bank-2026.xlsx', sampleBank));
   addPast(openFile('past-quillmark-health-2026.csv', sampleHealth));
   setFresh(openFile('new-tessaby-freight-review.xlsx', sampleNew));
-  update(); say('Sample files opened.');
-  parts.review.querySelector('h2')?.scrollIntoView({ block: 'start' });
+  recompute(); state.open = work.questions.find((q) => work.results.get(q.id).status === 'ready')?.id ?? null;
+  update();
+  if (event) { parts.review.querySelector('h2').focus(); say('Sample files opened.'); }
 }
 function download(name, data, type) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -115,7 +126,15 @@ function statusOf(q) {
   const note = top.notes.find((n) => ['conflict', 'pointer', 'watch', 'words'].includes(n.kind));
   return ['check', note ? { conflict: 'Past answers disagree', pointer: 'Unfinished answer', watch: 'Watch word found', words: 'Key words differ' }[note.kind] : 'Weak match'];
 }
-function update() { recompute(); renderLocked(); renderPast(); renderFresh(); renderReview(); renderExport(); }
+/** What colour of ink a suggestion gets. */
+const inkOf = (s) => (s.traps.length ? 'trap' : s.score < STRONG || s.notes.some((n) => ['conflict', 'pointer', 'watch', 'words'].includes(n.kind)) ? 'check' : 'ready');
+/** Match strength as a row of ten boxes, stamped as far as the score goes. The heavy line stands at the score a draft needs. */
+function stamps(score, ink) {
+  const n = Math.floor(score * 10 + 1e-9);
+  return h('span', { class: `stamps ${ink}`, role: 'img', 'aria-label': score ? `Match ${Math.round(score * 100)} of 100` : 'No match' },
+    Array.from({ length: 10 }, (_, i) => h('i', { class: `${i < n ? 'on' : ''}${i === Math.round(STRONG * 10) ? ' bar' : ''}` }, i < n ? String((i + 1) * 10) : '')));
+}
+function update() { renderTop(); recompute(); renderLocked(); renderPast(); renderFresh(); renderReview(); renderExport(); }
 
 // ---------- parts of the page ----------
 function picker(label, kind, { multiple = false, main = false, accept = '.xlsx,.docx,.csv,.tsv,.txt' } = {}) {
@@ -169,7 +188,7 @@ function filePanel(owner, kind) {
 function renderPast() {
   const w = work; const s = state.settings;
   const undated = w.entries.filter((e) => !e.date).length;
-  put('past', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 1'), h('h2', {}, 'Open your past questionnaires')),
+  put('past', h('section', {}, h('header', {}, h('div', { class: 'plate' }, h('span', { class: 'step' }, 'Step 1'), h('h2', {}, 'Open your past questionnaires'))),
     h('p', { class: 'soft' }, 'Excel (.xlsx), CSV or Word (.docx, tables only) files that already have answers. Add as many as you like.'),
     dropZone('past', h('div', { class: 'row' }, picker('Choose files', 'past', { multiple: true, main: !state.past.length }), h('span', { class: 'soft' }, 'or drop them here'))),
     messageFor('past'),
@@ -190,7 +209,7 @@ function renderPast() {
 }
 function renderFresh() {
   const f = state.fresh; const w = work;
-  put('fresh', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 2'), h('h2', {}, 'Open the new questionnaire')),
+  put('fresh', h('section', {}, h('header', {}, h('div', { class: 'plate' }, h('span', { class: 'step' }, 'Step 2'), h('h2', {}, 'Open the new questionnaire'))),
     !f && dropZone('fresh', h('div', { class: 'row' }, picker('Choose a file', 'fresh', { main: state.past.length > 0 }), h('span', { class: 'soft' }, 'or drop it here'))),
     messageFor('fresh'), f && filePanel(f, 'fresh'),
     f && h('p', {}, h('strong', {}, plural(w.questions.length, 'question')), ' found.'),
@@ -207,17 +226,22 @@ function inFilter(q, f) {
   return f === 'todo' || work.results.get(q.id).status === f;
 }
 function renderReview() {
-  if (!state.fresh || !work.questions.length) { put('review', null); return; }
+  const head = h('header', {}, h('div', { class: 'plate' }, h('span', { class: 'step' }, 'Step 3'), h('h2', { tabindex: '-1' }, 'Check and accept each answer')));
+  if (!state.fresh || !work.questions.length) {
+    put('review', h('section', {}, head, h('div', { class: 'empty' }, h('p', {}, h('strong', {}, state.fresh ? 'No questions found yet.' : 'The tray is empty.')),
+      h('p', {}, state.fresh ? 'Open "Sheets and columns" in step 2 and choose the column that holds the questions.' : state.past.length ? 'Open the new questionnaire in step 2. Each question becomes a card here, with the closest past answer.' : 'Open your past questionnaires in step 1 and the new one in step 2. Each question becomes a card here, with the closest past answer.'))));
+    return;
+  }
   const done = accepted().size; const total = work.questions.length;
   const list = work.questions.filter((q) => inFilter(q, state.filter) || q.id === state.open);
   state.page = Math.min(state.page, Math.max(0, Math.ceil(list.length / PAGE) - 1));
   const shown = list.slice(state.page * PAGE, (state.page + 1) * PAGE);
-  put('review', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 3'), h('h2', { tabindex: '-1' }, 'Check and accept each answer')),
+  put('review', h('section', {}, head,
     h('p', { class: 'soft' }, 'Nothing counts as answered until you accept it. A draft is only a past answer to a similar question, so read both questions first.'),
-    h('progress', { max: String(total), value: done, 'aria-label': 'Accepted answers' }), h('p', { class: 'small' }, `${done} of ${total} accepted`),
-    h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show' }, FILTERS.map(([key, label]) => h('button', { type: 'button', id: `f-${key}`, 'aria-pressed': String(state.filter === key), onclick: () => { state.filter = key; state.page = 0; state.open = null; renderReview(); document.getElementById(`f-${key}`)?.focus(); } }, `${label} ${work.questions.filter((q) => inFilter(q, key)).length}`))),
-    !shown.length && h('p', {}, done === total ? 'All questions are accepted. Download the file in step 4.' : 'Nothing here.'),
-    shown.map(questionCard),
+    h('p', { class: 'tally' }, h('b', {}, String(done)), ` of ${total} accepted`), h('progress', { max: String(total), value: done, 'aria-label': 'Accepted answers' }),
+    h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show' }, FILTERS.map(([key, label]) => h('button', { type: 'button', id: `f-${key}`, 'aria-pressed': String(state.filter === key), onclick: () => { state.filter = key; state.page = 0; state.open = null; renderReview(); document.getElementById(`f-${key}`)?.focus(); } }, h('b', {}, String(work.questions.filter((q) => inFilter(q, key)).length)), ` ${label}`))),
+    !shown.length && h('p', { class: done === total ? 'done' : 'empty' }, done === total ? 'All questions are accepted. Download the file in step 4.' : 'Nothing here.'),
+    shown.map((q, i) => [q.sheetName !== shown[i - 1]?.sheetName && h('h3', { class: 'guide' }, q.sheetName), questionCard(q)]),
     list.length > PAGE && h('div', { class: 'row actions' },
       h('button', { type: 'button', disabled: state.page === 0, onclick: () => turn(-1) }, 'Previous'),
       h('span', { class: 'small' }, `${state.page * PAGE + 1} to ${state.page * PAGE + shown.length} of ${list.length}`),
@@ -227,9 +251,10 @@ function turn(by) { state.page += by; state.open = null; renderReview(); parts.r
 const headId = (q) => `q-${q.id.replace(':', '-')}`;
 function questionCard(q) {
   const [kind, label] = statusOf(q); const open = state.open === q.id;
+  const top = work.results.get(q.id).suggestions[0]; const score = top?.score || 0;
   return h('div', { class: `q${open ? ' open' : ''}` },
     h('button', { type: 'button', class: 'q-head', id: headId(q), 'aria-expanded': String(open), onclick: () => { state.open = open ? null : q.id; renderReview(); document.getElementById(headId(q))?.focus(); } },
-      h('span', { class: 'text' }, h('span', { class: 'where' }, `${q.sheetName}, row ${q.row + 1}`), q.question), h('span', { class: `pill ${kind}` }, label)),
+      h('span', { class: 'text' }, h('span', { class: 'where' }, `${q.sheetName}, row ${q.row + 1}`), q.question), stamps(score, kind), h('span', { class: `pill ${kind}${state.stamped === q.id ? ' fresh' : ''}` }, label)),
     open && questionBody(q));
 }
 
@@ -245,9 +270,10 @@ function marked(text, s, side) {
 function suggestionView(q, s, choose) {
   const e = s.entry;
   return h('div', { class: 's' },
-    h('div', { class: 'meta' }, h('strong', {}, `Score ${Math.round(s.score * 100)} of 100`), h('span', {}, `${e.source.file}, ${e.source.sheet}, row ${e.source.row}`), h('span', {}, e.date || 'No date'),
+    h('div', { class: 'slip' }, stamps(s.score, inkOf(s)), h('strong', {}, `Score ${Math.round(s.score * 100)} of 100`), h('span', { class: `datestamp${e.date ? s.notes.some((n) => n.kind === 'old') ? ' old' : '' : ' none'}` }, e.date || 'No date')),
+    h('div', { class: 'meta' }, h('span', {}, `${e.source.file}, ${e.source.sheet}, row ${e.source.row}`),
       s.alsoIn?.length > 0 && h('span', {}, `Same answer in ${plural(s.alsoIn.length, 'other place')}`)),
-    h('blockquote', {}, h('span', { class: 'soft small' }, 'Past question: '), marked(e.question, s, 'past')),
+    h('p', { class: 'compare' }, h('span', { class: 'soft small' }, 'Past question: '), marked(e.question, s, 'past')),
     h('div', { class: 'answer' }, e.answer, e.comment ? h('div', { class: 'soft' }, e.comment) : ''),
     (s.traps.length > 0 || s.notes.length > 0) && h('ul', {}, s.traps.map((t) => h('li', { class: 'trap' }, `${{ opposite: 'These may mean the opposite. ', number: 'The numbers differ. ', scope: 'The scope differs. ' }[t.kind]}${t.why}.`)),
       s.notes.map((n) => h('li', {}, `${n.why}.`, n.other ? h('span', {}, ` The other answer: "${n.other.answer.slice(0, 200)}${n.other.comment ? ` ${n.other.comment.slice(0, 200)}` : ''}" (${n.other.source.file}, ${n.other.date || 'no date'}).`) : ''))),
@@ -271,7 +297,7 @@ function questionBody(q) {
     accept.disabled = !draft.answer.trim(); source.textContent = draft.basis ? `Taken from ${draft.basis.source}.` : draft.answer ? 'Written by you.' : '';
     if (!q.options) return;
     const typed = draft.answer.trim().toLowerCase();
-    listNote.textContent = `This cell has a drop-down list: ${q.options.join(', ')}.${draft.fitted ? ' The past answer was shortened to fit it, and the rest moved to the comment.' : ''}${typed && !q.options.some((o) => o.trim().toLowerCase() === typed) ? ` Your answer is not on the list. It will still be written as you typed it.${q.hasComment ? '' : ' This sheet has no comment column, so details cannot be moved out of the answer.'}` : ''}`;
+    listNote.textContent = `This cell has a drop-down list: ${q.options.join(', ')}.${draft.fitted ? ' The past answer was shortened to fit it, and the rest moved to the comment.' : ''}${typed && !q.options.some((o) => o.trim().toLowerCase() === typed) ? ` Your answer is not on the list. ${q.listOnly ? 'This Word list takes nothing else, so the cell would be left as it is.' : 'It will still be written as you typed it.'}${q.hasComment ? '' : ' This sheet has no comment column, so details cannot be moved out of the answer.'}` : ''}`;
   };
   const keep = () => { draft.answer = answer.value; draft.comment = comment.value; if (!draft.answer.trim() && !draft.comment.trim()) { draft.basis = null; draft.from = null; } drafts.set(q.id, draft); refresh(); };
   const use = (next, message) => { draft = next; drafts.set(q.id, draft); answer.value = draft.answer; comment.value = draft.comment; refresh(); answer.focus(); say(message); };
@@ -292,7 +318,7 @@ function questionBody(q) {
   const [first, ...rest] = r.suggestions;
   return h('div', { class: 'q-body' },
     q.existing && !d && h('p', { class: 'notice' }, `This cell already holds "${q.existing.slice(0, 200)}". Accepting an answer replaces it.`),
-    first ? [h('p', {}, h('span', { class: 'soft small' }, 'New question: '), marked(q.question, first, 'new')), suggestionView(q, first, choose)] : h('p', {}, 'No past answer is similar enough. Search with your own words, or write a new answer.'),
+    first ? [h('p', { class: 'compare' }, h('span', { class: 'soft small' }, 'New question: '), marked(q.question, first, 'new')), suggestionView(q, first, choose)] : h('p', {}, 'No past answer is similar enough. Search with your own words, or write a new answer.'),
     r.parts && h('div', { class: 'parts' },
       h('p', {}, h('strong', {}, 'This question asks about more than one thing. '), 'A past answer was found for each part. Read them, then copy them together if they fit.'),
       r.parts.map((p) => h('div', { class: 'part' }, h('p', {}, h('strong', {}, `${p.term[0].toUpperCase()}${p.term.slice(1)}: `), p.entry.question),
@@ -318,7 +344,7 @@ function acceptAnswer(q, draft) {
   const next = list[list.findIndex((x) => x.id === q.id) + 1];
   state.open = next ? next.id : null;
   if (next && state.filter !== 'todo' && isAccepted(next)) state.open = null;
-  renderReview(); renderExport();
+  state.stamped = q.id; renderReview(); state.stamped = null; renderExport();
   const target = document.getElementById(next ? headId(next) : 'f-todo');
   target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: 'nearest' });
   say(`Accepted. ${accepted().size} of ${work.questions.length} done.`);
@@ -326,21 +352,22 @@ function acceptAnswer(q, draft) {
 
 function renderExport() {
   if (!state.fresh && !state.past.length) { put('export', null); return; }
+  const saved = h('p', { role: 'status' });
   const done = accepted(); const total = work.questions.length; const type = state.fresh?.file.type; const csv = type !== 'xlsx';
   const canProtect = !!globalThis.crypto?.subtle;
   const save = (internal) => {
     const out = exportQuestionnaire(state.fresh.file, state.fresh.sheets.map((s) => s.map), work.questions, done, work.results, { internal });
     download(out.name, out.bytes, out.type);
     skipped.replaceChildren(...(out.skipped.length ? [h('div', { class: 'problem', role: 'alert' }, h('p', {}, `${plural(out.skipped.length, 'cell')} could not be filled in:`), out.skipped.slice(0, 30).map((s) => h('p', {}, `${state.fresh.file.sheets[s.sheet].name}, row ${s.row + 1}: ${s.why}.`)))] : []));
-    say(`${out.name} downloaded.`);
+    saved.className = 'done'; saved.textContent = `${out.name} is in your downloads.`;
   };
   const skipped = h('div');
-  put('export', h('section', {}, h('header', {}, h('span', { class: 'step' }, 'Step 4'), h('h2', {}, 'Download')),
+  put('export', h('section', {}, h('header', {}, h('div', { class: 'plate' }, h('span', { class: 'step' }, 'Step 4'), h('h2', {}, 'Download'))),
     state.fresh && total > 0 && [h('p', {}, done.size === total ? 'Every question has an accepted answer.' : `${plural(total - done.size, 'question')} without an accepted answer will be left as ${total - done.size === 1 ? 'it is' : 'they are'} in the file.`),
       h('div', { class: 'two' },
-        h('div', {}, h('h3', {}, 'To send'), h('p', { class: 'small soft' }, type === 'docx' ? 'A CSV table with the questions and your accepted answers. The Word file itself is not filled in, so copy the answers across.' : csv ? 'Your CSV with the accepted answers filled in.' : 'The same workbook with only the answer and comment cells changed.'), h('button', { type: 'button', class: 'main', disabled: !done.size, onclick: () => save(false) }, 'Download questionnaire')),
-        h('div', {}, h('h3', {}, 'For your team only'), h('p', { class: 'small soft' }, `${csv ? 'A separate review table' : 'The same workbook plus a review sheet'} with the source, score and warnings for each answer. It names your past files, so do not send it to the customer.`), h('button', { type: 'button', onclick: () => save(true) }, 'Download review copy'))),
-      skipped],
+        h('div', {}, h('h3', {}, 'To send'), h('p', { class: 'small soft' }, type === 'docx' ? 'The same Word document with only the answer and comment cells changed.' : csv ? 'Your CSV with the accepted answers filled in.' : 'The same workbook with only the answer and comment cells changed.'), h('button', { type: 'button', class: 'main', disabled: !done.size, onclick: () => save(false) }, 'Download questionnaire')),
+        h('div', {}, h('h3', {}, 'For your team only'), h('p', { class: 'small soft' }, `${csv ? 'A separate review table (CSV)' : 'The same workbook plus a review sheet'} with the source, score and warnings for each answer. It names your past files, so do not send it to the customer.`), h('button', { type: 'button', onclick: () => save(true) }, 'Download review copy'))),
+      saved, skipped],
     (work.entries.length > 0 || done.size > 0) && [h('h3', { class: 'actions' }, 'Keep an answer library'),
       h('p', { class: 'soft small' }, 'One CSV with every past answer in use plus the answers you accepted here, dated today. An accepted answer replaces older answers to the same question. Next time, open this one file in step 1 instead of all the old ones. It is for your team only.'),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => {
@@ -370,7 +397,7 @@ function renderLocked() {
   const open = async () => {
     try { openSession(await unlockSession(state.locked, input.value)); state.locked = null; state.message = null; update(); say('Session opened.'); } catch (e) { note.textContent = e instanceof FileProblem ? e.message : 'The session could not be opened.'; note.className = 'problem'; input.focus(); }
   };
-  put('locked', h('section', {}, h('h2', {}, 'This session file is protected'),
+  put('locked', h('section', {}, h('header', {}, h('div', { class: 'plate' }, h('h2', {}, 'This session file is protected'))),
     h('form', { class: 'row actions', onsubmit: (e) => { e.preventDefault(); open(); } }, h('label', { for: 'unlock' }, 'Passphrase'), input,
       h('button', { type: 'submit', class: 'main' }, 'Open session'), h('button', { type: 'button', onclick: () => { state.locked = null; renderLocked(); } }, 'Cancel')), note));
   input.focus();
@@ -379,16 +406,17 @@ function renderLocked() {
 // ---------- start ----------
 const local = location.protocol === 'file:';
 const root = document.getElementById('app');
-for (const name of ['locked', 'past', 'fresh', 'review', 'export']) parts[name] = h('div');
-root.replaceChildren(
-  h('header', {}, h('h1', {}, 'You have answered this before'),
-    h('p', { class: 'lead' }, 'Fill in a new security questionnaire from answers you have already given. You see the old question, the old answer and why they match, and you decide.'),
-    h('div', { class: 'row actions' }, h('button', { type: 'button', onclick: useSamples }, 'Try it with sample files'), picker('Open a saved session', 'session', { accept: '.json' })),
-    h('div', { class: 'private' }, h('p', {}, h('strong', {}, 'Your files stay in this browser tab. '), 'The page has no server, no account and no AI service. Its security policy blocks it from sending or loading anything, and it saves nothing in browser storage. Close the tab and everything is gone.'),
-      h('p', {}, local ? 'You are using the offline copy.' : ['For sensitive files, ', h('a', { href: 'answeredbefore.html', download: 'answeredbefore.html' }, 'download this page as one HTML file'), ' and open it with your network off. It works the same.']))),
-  parts.locked, parts.past, parts.fresh, parts.review, parts.export,
-  h('footer', { class: 'soft' }, h('p', {}, 'Suggestions come from matching words, not from understanding them. A match can be wrong, and a trap can be missed. ', h('a', { href: 'https://github.com/ragnar-lothbrok/answeredbefore', rel: 'noreferrer' }, 'Source code, measured results and limits'), '.')));
-addEventListener('beforeunload', (e) => { if (state.unsaved) e.preventDefault(); });
+for (const name of ['top', 'locked', 'past', 'fresh', 'review', 'export']) parts[name] = h('div');
+function renderTop() {
+  put('top', h('div', { class: 'top' },
+    state.demo && h('div', { class: 'sample' }, h('p', {}, h('strong', {}, 'You are looking at sample files. '), 'The companies in them are invented. Opening a file of your own clears them.'),
+      h('button', { type: 'button', class: 'main', onclick: () => { clearAll(); update(); say('The samples are cleared.'); parts.past.querySelector('button')?.focus(); } }, 'Start with your own files')),
+    h('p', {}, h('strong', {}, 'Your files stay in this browser tab. '), 'The page has no server, no account and no outside service. Its security policy blocks it from sending or loading anything, and it saves nothing in browser storage. Close the tab and everything is gone. ',
+      local ? 'You are using the offline copy.' : ['For sensitive files, ', h('a', { href: 'answeredbefore.html', download: 'answeredbefore.html' }, 'download this page as one HTML file'), ' and open it with your network off. It works the same.']),
+    h('div', { class: 'row' }, !state.demo && h('button', { type: 'button', onclick: useSamples }, 'Try it with sample files'), picker('Open a saved session', 'session', { accept: '.json' })), messageFor('session')));
+}
+root.replaceChildren(parts.top, parts.locked, h('div', { class: 'bench' }, h('div', {}, parts.past, parts.fresh), h('div', {}, parts.review, parts.export)));
+addEventListener('beforeunload', (e) => { if (state.unsaved && !state.demo) e.preventDefault(); });
 // A file dropped outside the drop areas would otherwise replace this page.
 addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => e.preventDefault());
-update();
+useSamples();

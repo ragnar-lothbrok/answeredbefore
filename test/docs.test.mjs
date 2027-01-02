@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { REVIEW_HEADER } from '../src/core/export.js';
 import { STRONG, POSSIBLE } from '../src/core/match.js';
-import { ROLES } from '../src/core/table.js';
+import { ROLES, guessColumns, openFile, readAnswers, readQuestions } from '../src/core/table.js';
+import { createMatcher, suggest } from '../src/core/match.js';
+import { DEFAULT_SYNONYMS } from '../src/core/synonyms.js';
+import { describe } from '../src/core/export.js';
+import { DIAGRAMS, render } from '../scripts/make_diagrams.mjs';
 import { saveSession } from '../src/core/session.js';
 import { MAX_CELL } from '../src/core/xlsx.js';
 import { LIBRARY_HEADER } from '../src/core/library.js';
@@ -12,6 +16,8 @@ import { protectSession, MIN_PASSPHRASE } from '../src/core/session.js';
 
 const read = (name) => readFile(new URL(`../docs/${name}`, import.meta.url), 'utf8');
 const pages = ['index.html', 'formats.html'];
+const SITE = 'https://ragnar-lothbrok.github.io/answeredbefore/';
+const CANONICAL = { 'index.html': `${SITE}docs/`, 'formats.html': `${SITE}docs/formats.html` };
 
 test('docs: the formats page lists every review column, column role and session field', async () => {
   const html = await read('formats.html');
@@ -30,12 +36,16 @@ test('docs: the score limits on the overview page are the ones in the code', asy
   assert.ok(html.includes(`<td>Below ${possible}</td>`));
 });
 test('docs: no scripts, nothing loaded from other sites, and local links point at real files', async () => {
-  const css = await read('style.css');
-  assert.ok(!/@import|url\(/.test(css));
+  for (const name of ['style.css', 'theme.css']) assert.ok(!/@import|url\(/.test(await read(name)), name);
   for (const page of pages) {
     const html = await read(page);
-    assert.ok(!/<script|<iframe|<img|<object|<embed|\son\w+\s*=|style\s*=/i.test(html), page);
-    assert.deepEqual([...html.matchAll(/<link[^>]*href="([^"]*)"/g)].map((m) => m[1]), ['style.css'], page);
+    assert.ok(!/<script|<iframe|<object|<embed|\son\w+\s*=|style\s*=/i.test(html), page);
+    assert.deepEqual([...html.matchAll(/<link[^>]*href="([^"]*)"/g)].map((m) => m[1]), [CANONICAL[page], 'favicon.svg', 'theme.css', 'style.css'], page);
+    for (const [tag] of html.matchAll(/<img[^>]*>/g)) {
+      const [, src] = tag.match(/src="((?:diagrams|screenshots)\/[\w-]+\.(?:svg|png))"/) || assert.fail(`${page}: ${tag}`);
+      assert.match(tag, /alt="[^"]{20,}"/);
+      await access(new URL(`../docs/${src}`, import.meta.url));
+    }
     for (const [, href] of html.matchAll(/<a[^>]*href="([^"]*)"/g)) {
       if (href.startsWith('https://github.com/ragnar-lothbrok/answeredbefore')) continue;
       assert.ok(!/^[a-z]+:|^\/\//i.test(href), `${page}: outside link ${href}`);
@@ -70,4 +80,27 @@ test('docs: the library columns and the protected session format are the ones th
   assert.ok(html.includes(`at least ${MIN_PASSPHRASE} characters`));
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
   assert.ok(readme.includes(`at least ${MIN_PASSPHRASE} characters`) && readme.includes(`${wrapped.encrypted.rounds.toLocaleString('en')} rounds`));
+});
+test('diagrams: the draw.io file and the pictures are the ones the script makes', async () => {
+  for (const [name, content] of Object.entries(render())) assert.equal(await read(`diagrams/${name}`), content, `${name}: run node scripts/make_diagrams.mjs`);
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  for (const d of DIAGRAMS) assert.ok(readme.includes(`(docs/diagrams/${d.file}.svg)`), d.file);
+  for (const [, path] of readme.matchAll(/\]\((?!https?:|#)([^)#]+)/g)) await access(new URL(`../${path}`, import.meta.url));
+});
+test('diagrams: the data model shows the fields the code really has', async () => {
+  const shown = (name) => DIAGRAMS.find((d) => d.file === 'data-model').boxes.find((b) => b.id === name).fields.toSorted();
+  const has = (name, object, except = []) => assert.deepEqual(Object.keys(object).filter((k) => !except.includes(k)).toSorted(), shown(name), name);
+  const bytes = new TextEncoder().encode('Question,Answer,Comment,Date\nDo you use MFA?,Yes,,2026-10-01\n');
+  const file = openFile('a.csv', bytes); const sheet = file.sheets[0]; const map = guessColumns(sheet.rows);
+  has('Opened file', file, ['sheets']);
+  has('Column map', map);
+  const { entries } = readAnswers(file, sheet, map);
+  has('Past answer', entries[0]);
+  has('New question', readQuestions(sheet, 0, map).questions[0]);
+  const settings = { maxMonths: 12, watch: '', synonyms: DEFAULT_SYNONYMS };
+  has('Settings', settings);
+  const result = suggest(createMatcher(entries, DEFAULT_SYNONYMS), 'Do you use MFA?', { now: '2026-12-01', maxMonths: 12 });
+  assert.ok(result.status && shown('Result').includes('status'));
+  for (const field of shown('Suggestion')) assert.ok(field in result.suggestions[0], `suggestion field "${field}"`);
+  has('Basis', describe(result.suggestions[0]));
 });

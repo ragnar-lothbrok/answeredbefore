@@ -5,7 +5,7 @@ Thanks for looking. This is a small open source project under the [MIT licence](
 ## What you need
 
 - Node.js 20 or newer (CI uses 22)
-- Python 3 with openpyxl, only if you remake the sample files or run the extra export check
+- Python 3 with openpyxl and python-docx, only if you remake the sample files or run the extra export check
 - A Chromium-based browser to look at the page
 
 ## Set up
@@ -18,7 +18,7 @@ npm run build
 python3 -m http.server 4387 --bind 127.0.0.1 --directory dist
 ```
 
-Open `http://127.0.0.1:4387/` and press "Try it with sample files". After a change in `src/`, run `npm run build` again and reload.
+Open `http://127.0.0.1:4387/`. The sample files are already open. After a change in `src/`, run `npm run build` again and reload.
 
 ## Tests
 
@@ -26,19 +26,22 @@ Open `http://127.0.0.1:4387/` and press "Try it with sample files". After a chan
 | --- | --- |
 | `npm test` | All unit tests under `test/*.test.mjs` with Node's own test runner |
 | `npm run eval` | The match quality numbers. Add `-- --misses` to list each miss |
-| `node test/export-for-check.mjs out && python3 test/check_export.py out` | Opens exported workbooks with openpyxl and compares the layout with the original. Needs `pip install openpyxl==3.1.5` |
+| `node test/export-for-check.mjs out && python3 test/check_export.py out` | Opens exported Excel and Word files with openpyxl and python-docx and compares the layout with the originals. Needs `pip install openpyxl==3.1.5 python-docx==1.1.2` |
+| `node test/browser-check.mjs` | Goes through the page in Chromium, Firefox and WebKit. Needs a build, `npm install --no-save playwright@1.66.1` and `npx playwright install`. Not run in CI |
 | `npm run build` | Builds `dist/`. A build error fails CI |
 
-CI runs all four on every push and pull request.
+CI runs all of them except the browser check on every push and pull request.
 
-There is no browser test suite yet. If you change the page, check it by hand at a desktop width and at about 375 px, in light and dark mode, and make sure the browser console stays empty.
+If you change the page, run the browser check, and also look at it by hand at a desktop width and at about 375 px, in light and dark mode, and make sure the browser console stays empty.
 
 ## Code layout
 
-- `src/core/` is plain JavaScript modules with no browser code. `text.js` splits questions into words, `match.js` scores them, `traps.js` finds opposite meaning, numbers and scope, `csv.js` and `xlsx.js` read and write files, `docx.js` reads Word tables, `options.js` fits answers to drop-down lists and joins two-part answers, `library.js` builds the answer library, `table.js` finds columns, `export.js` and `session.js` build the downloads.
+- `src/core/` is plain JavaScript modules with no browser code. `text.js` splits questions into words, `match.js` scores them, `traps.js` finds opposite meaning, numbers and scope, `csv.js` and `xlsx.js` read and write files, `docx.js` reads and fills Word tables, `options.js` fits answers to drop-down lists and joins two-part answers, `library.js` builds the answer library, `table.js` finds columns, `export.js` and `session.js` build the downloads.
 - `src/ui/` is the page. `app.js` holds all state in memory and redraws the four steps.
 - `scripts/build.mjs` bundles everything into one HTML file and writes the content security policy with the hashes of the script and the styles.
 - `eval/pairs.mjs` holds the test questions. `docs/` holds the documentation pages.
+- `scripts/make_diagrams.mjs` describes every diagram once and writes both the draw.io file and the SVG pictures. Change the script and run it again; do not edit the files in `docs/diagrams/` by hand, a test compares them.
+- `docs/theme.css` is the only place for colours, type and spacing. The tool and the docs pages both use it, and a test checks the contrast in light and dark. `node scripts/make_screenshots.mjs` takes the pictures in `docs/screenshots/` again (needs a build and Playwright, as for the browser check).
 
 ## Conventions
 

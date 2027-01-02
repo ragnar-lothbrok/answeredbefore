@@ -2,16 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { strToU8, strFromU8, zipSync } from 'fflate';
+import { strToU8, zipSync } from 'fflate';
 import { buildLibrary, LIBRARY_HEADER } from '../src/core/library.js';
 import { fitToOptions, joinParts } from '../src/core/options.js';
-import { writeCsv, parseCsv, unguard } from '../src/core/csv.js';
+import { writeCsv, unguard } from '../src/core/csv.js';
 import { openFile, guessColumns, readAnswers, optionsAt } from '../src/core/table.js';
 import { readXlsx } from '../src/core/xlsx.js';
 import { readDocx } from '../src/core/docx.js';
 import { createMatcher, suggest } from '../src/core/match.js';
 import { splitScope } from '../src/core/traps.js';
-import { exportQuestionnaire } from '../src/core/export.js';
 import { saveSession, loadSession, protectSession, unlockSession, isProtected, MIN_PASSPHRASE } from '../src/core/session.js';
 import { DEFAULT_SYNONYMS } from '../src/core/synonyms.js';
 import { sample, csvFile, questionsOf, answersOf, workbook, entry } from './helpers.mjs';
@@ -79,6 +78,17 @@ test('drop-down: an answer that fits no choice is left alone', () => {
   assert.equal(fitToOptions('Yes, mostly', '', ['Yes', 'Yes, mostly', 'No']).fitted, false);
   // Two choices mean "yes": it is not for the tool to choose between them.
   assert.equal(fitToOptions('We do this', '', ['Yes', 'Compliant']).onList, false);
+});
+
+test('drop-down: lists in the newer Excel format, behind a name or covering a whole column are read', () => {
+  const cells = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Fully</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Partly</t></is></c></row></sheetData>';
+  const rule = (at, formula) => `<dataValidation type="list" sqref="${at}"><formula1>${formula}</formula1></dataValidation>`;
+  const newer = '<extLst><ext xmlns:x14="urn:x14" xmlns:xm="urn:xm"><x14:dataValidations><x14:dataValidation type="list"><x14:formula1><xm:f>\'Q &amp; A\'!$A$1:$A$2</xm:f></x14:formula1><xm:sqref>C2:C9 E4</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>';
+  const names = '<definedNames><definedName name="Level">\'Q &amp; A\'!$A$1:$A$2</definedName><definedName name="Loop">Loop</definedName></definedNames>';
+  const sheet = readXlsx(workbook(`${cells}<dataValidations>${rule('F2', 'level')}${rule('G2', '$A:$A')}${rule('H2', 'Loop')}${rule('I2', 'INDIRECT(B1)')}</dataValidations>${newer}`, { workbookPr: names })).sheets[0];
+  for (const [r, c] of [[1, 2], [3, 4], [1, 5], [1, 6]]) assert.deepEqual(optionsAt(sheet, r, c), ['Fully', 'Partly'], `${r}:${c}`);
+  assert.equal(optionsAt(sheet, 1, 7), null);
+  assert.equal(optionsAt(sheet, 1, 8), null);
 });
 
 // ---------- two-part questions ----------
@@ -174,16 +184,4 @@ test('Word: files without a table, damaged files and old .doc files say why', ()
   assert.throws(() => openFile('a.docx', strToU8('hello')), /does not look like an \.docx file/);
   assert.throws(() => openFile('a.docx', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])), /password protected or in an old format/);
   assert.throws(() => openFile('a.doc', strToU8('x')), /Only \.xlsx, \.docx/);
-});
-test('Word: answers are exported as a CSV table, one table after another', async () => {
-  const f = openFile('review.docx', new Uint8Array(await readFile(new URL('./fixtures/brindlewick-review.docx', import.meta.url))));
-  const a = questionsOf(f, 0); const b = questionsOf(f, 1);
-  const questions = [...a.questions, ...b.questions];
-  const d = new Map([[a.questions[0].id, accepted('Yes', 'Hardware keys')], [b.questions[0].id, accepted('=4 hours', 'Tested')]]);
-  const out = exportQuestionnaire(f, [a.map, b.map], questions, d, new Map());
-  assert.equal(out.name, 'review - answered.csv');
-  const rows = parseCsv(strFromU8(out.bytes)).rows;
-  assert.deepEqual(rows[1], ['1', 'Is MFA enforced for staff who access production?', 'Yes', 'Hardware keys']);
-  assert.deepEqual(rows.slice(4), [[''], ['Ref', 'Question', 'Answer'], ['4', 'State your RTO.\nGive it in hours.', "'=4 hours\nTested"]]);
-  assert.equal(parseCsv(strFromU8(exportQuestionnaire(f, [a.map, b.map], questions, d, new Map(), { internal: true }).bytes)).rows.length, 5);
 });

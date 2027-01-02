@@ -1,10 +1,11 @@
-"""Opens exported workbooks with openpyxl and compares them with the original.
+"""Opens exported workbooks with openpyxl and the exported Word file with python-docx, and compares them with the originals.
 
 Run: node test/export-for-check.mjs out && python3 test/check_export.py out
 """
 import sys
 from pathlib import Path
 
+from docx import Document
 from openpyxl import load_workbook
 
 out = Path(sys.argv[1])
@@ -34,3 +35,22 @@ for name in ("send.xlsx", "review.xlsx"):
     assert first.value == "=1+1" and first.quotePrefix, first.value
     assert changed == 19 + 9, changed
     print(name, "ok:", changed, "cells filled, layout unchanged")
+
+before = Document(Path(__file__).parent / "fixtures" / "brindlewick-review.docx")
+after = Document(out / "word.docx")
+assert [p.text for p in after.paragraphs] == [p.text for p in before.paragraphs]
+assert len(after.tables) == len(before.tables)
+changed = 0
+for a, b in zip(before.tables, after.tables):
+    assert a.style.name == b.style.name
+    assert [c.width for c in a.columns] == [c.width for c in b.columns]
+    for r, (x, y) in enumerate(zip(a.rows, b.rows, strict=True)):
+        for c, (old, new) in enumerate(zip(x.cells, y.cells, strict=True)):
+            if old.text != new.text:
+                assert old.text == "" and r > 0 and c > 1, (r, c)
+                changed += 1
+assert after.tables[0].cell(1, 2).text == "Answer 0"
+assert after.tables[0].cell(1, 3).text == "Line one\nline <two> & é"
+assert after.tables[1].cell(1, 2).text == "Answer 3\nLine one\nline <two> & é"
+assert changed == 7, changed
+print("word.docx ok:", changed, "cells filled, layout unchanged")

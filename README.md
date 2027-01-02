@@ -1,14 +1,16 @@
 # answeredbefore
 
-answeredbefore is a web page that fills in a new security questionnaire from the ones you have already answered. It finds the past answers, shows you why it picked each one, and writes the answers you accept into the new file.
+answeredbefore is a free web page that fills in a new security questionnaire from the ones you have already answered. Customers keep sending vendor security questionnaires that ask the same things in other words. This tool finds your past answer, shows why it matches, and writes the answers you accept into the new Excel, Word or CSV file.
 
-It is for security, sales engineering and founding teams who answer customer questionnaires by copying from old spreadsheets, and who cannot or do not want to upload those spreadsheets to an outside service.
+It is for security, sales engineering and founding teams who answer customer security questionnaires by copying from old spreadsheets, and who cannot or do not want to upload those spreadsheets to an outside service.
 
 **Open it: https://ragnar-lothbrok.github.io/answeredbefore/**
 
-It runs in your browser. There is nothing to install, no account and no AI service.
+It runs in your browser. There is nothing to install, no account and no outside service.
 
 More to read: [overview and file formats](https://ragnar-lothbrok.github.io/answeredbefore/docs/) (source in [`docs/`](docs)), and the [contribution guide](CONTRIBUTING.md).
+
+![The tool with its sample files: drawers for the files on the left, question cards with match stamps on the right](docs/screenshots/desktop-light.png)
 
 ## Features
 
@@ -21,48 +23,78 @@ More to read: [overview and file formats](https://ragnar-lothbrok.github.io/answ
 - Fits a past answer to a cell's drop-down list: "Yes, AES-256" becomes "Yes" with the detail in the comment.
 - Spots a question that asks about two things, such as "at rest and in transit", and offers a past answer for each part.
 - Builds an answer library: one CSV with your past answers and the ones you just accepted, to open next time instead of all the old files.
-- Writes answers into the original .xlsx and changes only the answer and comment cells.
+- Writes answers into the original .xlsx or .docx and changes only the answer and comment cells. In Word this includes form fields and drop-downs.
 - Gives your team a second download with a review sheet listing the source and score of each answer.
 - Guards against spreadsheet formula injection in everything it writes.
 - Keeps files in memory only, blocks its own network requests, and works offline as one HTML file.
 - Saves your work as a session file you download, encrypted if you give a passphrase.
 
+## How to use it
+
+Open [the page](https://ragnar-lothbrok.github.io/answeredbefore/). It starts with sample files from invented companies, so you can look around first: two answered questionnaires and a new one. Opening a file of your own clears them, or press **Start with your own files**.
+
+![The four steps, what you can get for each question, and how the answer library feeds the next round](docs/diagrams/how-you-use-it.svg)
+
+### Step 1: open your past questionnaires
+
+Press **Choose files** or drop them on the page. Add as many .xlsx, .docx, .csv or .tsv files as you like. Under each file, **Sheets and columns** shows which columns were taken for the question, answer, comment and date. Correct them there if the guess is wrong. If a file has no dates, you can give the whole sheet one.
+
+### Step 2: open the new questionnaire
+
+Open the file your customer sent. The page says how many questions it found. Short rows that look like section headings are left out; if some of them are questions, press **Treat them as questions**.
+
+### Step 3: check and accept each answer
+
+Click a question to open it. You see the past question, its answer, the file, row and date it came from, a score, and the matched words marked in both questions.
+
+![One question opened, with the past question, its answer, the matched words and the answer box](docs/screenshots/review.png)
+
+The row of ten stamp boxes shows the match strength: one stamp for every ten points of the score. The heavy line stands at 60, the score a past answer needs to become a draft. The label next to it tells you what to do:
+
+| Label | What it means | What to do |
+| --- | --- | --- |
+| Draft ready to check | A close match, already copied to the answer box | Read both questions, then accept or edit |
+| Draft, but old | The same, but the answer is older than your limit | Check that it is still true |
+| Two-part question | The question asks about two things and there is a past answer for each | Press **Copy all 2 parts to the answer box**, then tidy up |
+| Different scope, Different number, May mean the opposite, Key words differ | The questions look alike but ask for something else | Compare them. Press **Copy to the answer box** only if the answer really fits |
+| Past answers disagree | Your files hold different answers to this question | Find out which one is right |
+| Unfinished answer, Watch word found, Weak match | The past answer needs work, or is not close enough | Edit it, or write your own |
+| No match | Nothing similar was found | Use **Search past questions**, or write the answer |
+
+If the cell has a drop-down list, its choices are shown under the answer box. Nothing counts as answered until you press **Accept this answer**, and there is no "accept all".
+
+### Step 4: download
+
+| Download | What you get | Who it is for |
+| --- | --- | --- |
+| Questionnaire | The file you opened in step 2 with your answers in it. Excel and Word files keep their layout: only the answer and comment cells change | The customer |
+| Review copy | The source, score and warnings for each answer. An extra sheet in Excel, a separate CSV for other files | Your team only. It names your other customers' files |
+| Answer library | One CSV with all your past answers and the new ones. Open just this file in step 1 next time | Your team only |
+| Session file | Everything on the page, to carry on another day with **Open a saved session**. Give a passphrase to encrypt it | You |
+
+If a cell could not be filled, for example because it holds a formula or a tick box, the page lists it with the reason, so you can fill it by hand.
+
+### If something looks wrong
+
+| You see | Try this |
+| --- | --- |
+| "No tables were found in this Word file" | The questions are in plain paragraphs. Copy them into a table or a spreadsheet, one question per row |
+| "password protected or in an old format" | Open the file in Excel or Word and save it as a normal .xlsx or .docx |
+| No questions found, or the wrong ones | Open **Sheets and columns** and pick the question column and the heading row yourself |
+| Too many questions without a match | Add the terms your customers use to **Words that mean the same** under "Matching settings" |
+| Good answers marked as old | Change **Mark answers older than** under "Matching settings" |
+
+The sample files are in [`samples/`](samples).
+
 ## Architecture and design
 
 answeredbefore is one web page with no server behind it. There is no database. Files go in from your disk, the work happens in the browser tab, and files come out as downloads.
 
+The diagrams below are pictures of one editable draw.io file, [`docs/diagrams/answeredbefore.drawio`](docs/diagrams/answeredbefore.drawio), with a page for each. Open it at [app.diagrams.net](https://app.diagrams.net). Both are made by `node scripts/make_diagrams.mjs`.
+
 ### Architecture
 
-```mermaid
-flowchart LR
-  subgraph disk["Your computer"]
-    inFiles["Past and new questionnaires: xlsx, docx, csv"]
-    outFiles["Downloads: filled questionnaire, review copy, answer library, session file"]
-  end
-  subgraph tab["Browser tab, memory only"]
-    page["Page: the four steps"]
-    reading["File reading"]
-    matching["Matching"]
-    checks["Checks: traps, conflicts, age"]
-    exporting["Export"]
-    session["Session and library"]
-  end
-  subgraph outside["Outside the browser"]
-    pages["GitHub Pages: one HTML file, docs pages, samples"]
-    actions["GitHub Actions: tests, build, deploy"]
-  end
-  pages -->|"page load, the only request"| page
-  inFiles -->|"you choose the files"| reading
-  reading --> page
-  page --> matching
-  matching --> checks
-  checks --> page
-  page --> exporting
-  page --> session
-  exporting -->|"you click download"| outFiles
-  session -->|"you click download"| outFiles
-  actions -->|"publishes dist"| pages
-```
+![Architecture diagram: files go from your computer into the browser tab and come back as downloads](docs/diagrams/architecture.svg)
 
 No arrow leaves the browser tab except downloads to your own disk. The page's content security policy has `connect-src 'none'`, so the browser itself refuses any request the page might try to make after it has loaded. Opened from disk as `answeredbefore.html`, the page needs no network at all.
 
@@ -72,7 +104,7 @@ No arrow leaves the browser tab except downloads to your own disk. The page's co
 | File reading | Opens .xlsx, .docx, .csv and .tsv files as sheets of rows, guesses the columns, reads dates and drop-down lists | `src/core/table.js`, `xlsx.js`, `docx.js`, `csv.js`, `dates.js` |
 | Matching | Splits questions into weighted words, applies synonyms and spelling fixes, scores each new question against the past ones | `src/core/text.js`, `synonyms.js`, `match.js` |
 | Checks | Finds opposite meaning, different numbers and different scope, past answers that disagree, old or unfinished answers, and two-part questions | `src/core/traps.js`, `match.js` |
-| Export | Writes accepted answers into the original file, builds the review sheet, fits answers to drop-down lists, guards against formula injection | `src/core/export.js`, `xlsx.js`, `options.js`, `csv.js` |
+| Export | Writes accepted answers into the original file, builds the review sheet, fits answers to drop-down lists, guards against formula injection | `src/core/export.js`, `xlsx.js`, `docx.js`, `options.js`, `csv.js` |
 | Session and library | Builds the session file, with optional encryption, and the answer library | `src/core/session.js`, `library.js` |
 | Build | Bundles the page, its script and its styles into one HTML file and writes the security policy with their hashes | `scripts/build.mjs` |
 | GitHub Actions | Runs the tests on every push, then publishes `dist/` to GitHub Pages | `.github/workflows/ci.yml` |
@@ -82,150 +114,19 @@ No arrow leaves the browser tab except downloads to your own disk. The page's co
 
 Filling in a new questionnaire:
 
-```mermaid
-sequenceDiagram
-  actor User
-  participant Page
-  participant Reading as File reading
-  participant Matching as Matching and checks
-  participant Export
-  User->>Page: Choose past questionnaires
-  Page->>Reading: Open files, guess columns
-  Reading-->>Page: Past answers with source and date
-  User->>Page: Choose the new questionnaire
-  Page->>Reading: Open file, find questions
-  Reading-->>Page: Questions, with drop-down choices if any
-  Page->>Matching: Score every question against the past answers
-  Matching-->>Page: Suggestions, each marked ready, check or none
-  User->>Page: Read a suggestion, edit, accept
-  Page-->>User: Progress, next question
-  User->>Page: Download questionnaire
-  Page->>Export: Accepted answers and the original file
-  Export-->>User: Same file with only the answer cells changed
-```
+![Sequence diagram: filling in a questionnaire](docs/diagrams/filling-in.svg)
 
 Saving a session with a passphrase and opening it again:
 
-```mermaid
-sequenceDiagram
-  actor User
-  participant Page
-  participant Session
-  participant Crypto as Browser crypto
-  User->>Page: Type a passphrase, download session
-  Page->>Session: Files, column choices, accepted answers, settings
-  Session->>Crypto: Derive key with PBKDF2, encrypt with AES-256-GCM
-  Crypto-->>Session: Encrypted data
-  Session-->>User: Session file, downloaded
-  User->>Page: Open the session file later
-  Page-->>User: Ask for the passphrase
-  User->>Page: Passphrase
-  Page->>Session: Unlock
-  Session->>Crypto: Derive key, decrypt
-  alt Passphrase is right
-    Crypto-->>Session: Session data
-    Session-->>Page: Files, choices and answers, each field checked
-  else Wrong passphrase or changed file
-    Crypto-->>Session: Failure
-    Session-->>Page: One message, nothing is opened
-  end
-```
+![Sequence diagram: saving and opening a protected session file](docs/diagrams/session-file.svg)
 
 ### Data model
 
 There is no database. These are the structures the code works with, all held in memory:
 
-```mermaid
-classDiagram
-  class OpenedFile {
-    name
-    type
-    bytes
-    delimiter
-    warning
-  }
-  class Sheet {
-    name
-    hidden
-    rows
-    lists
-  }
-  class SheetChoice {
-    use
-    date
-    includeHeadings
-  }
-  class ColumnMap {
-    headerRow
-    question
-    answer
-    comment
-    date
-  }
-  class PastAnswer {
-    question
-    answer
-    comment
-    date
-    unclearDate
-    source
-  }
-  class NewQuestion {
-    id
-    sheet
-    sheetName
-    row
-    question
-    existing
-    options
-    hasComment
-  }
-  class Result {
-    status
-    parts
-  }
-  class Suggestion {
-    score
-    matched
-    traps
-    notes
-    onlyNew
-    onlyPast
-    alsoIn
-  }
-  class Decision {
-    state
-    question
-    answer
-    comment
-    edited
-  }
-  class Basis {
-    question
-    source
-    date
-    score
-    matched
-    warnings
-  }
-  class Settings {
-    maxMonths
-    watch
-    synonyms
-  }
-  OpenedFile "1" --> "1..*" Sheet : has
-  Sheet "1" --> "1" SheetChoice : configured by
-  SheetChoice "1" --> "1" ColumnMap : map
-  Sheet "1" --> "*" PastAnswer : read from a past file
-  Sheet "1" --> "*" NewQuestion : read from the new file
-  NewQuestion "1" --> "1" Result : gets
-  Result "1" --> "0..5" Suggestion : suggestions
-  Suggestion "1" --> "1" PastAnswer : entry
-  NewQuestion "1" --> "0..1" Decision : accepted as
-  Decision "1" --> "0..1" Basis : taken from
-```
+![Data model diagram: the structures held in memory](docs/diagrams/data-model.svg)
 
-- `type` is `xlsx`, `docx` or `csv`. `rows` is a table of text cells. `lists` holds the drop-down lists of an .xlsx sheet.
+- `type` is `xlsx`, `docx` or `csv`. `rows` is a table of text cells. `lists` holds the drop-down lists of an .xlsx sheet or a Word table.
 - A `ColumnMap` holds column numbers counted from 0, with -1 for "none". `SheetChoice.date` is used for past files and `includeHeadings` for the new file.
 - A `PastAnswer.source` is the file name, sheet name and row it came from.
 - A `NewQuestion.id` is its sheet number and row number, which is also the key of its `Decision`.
@@ -248,7 +149,7 @@ Files read and written:
 | --- | --- | --- |
 | Questionnaire as .xlsx | Yes | Yes, as the same workbook with the answer and comment cells changed |
 | Questionnaire as .csv or .tsv | Yes | Yes, with the same separator |
-| Questionnaire as .docx | Tables only | No. A CSV table is written instead |
+| Questionnaire as .docx | Tables only | Yes, as the same document with the answer and comment cells changed |
 | Review copy | No | An extra sheet in the .xlsx, or a separate CSV |
 | Answer library, CSV | Yes, as a past file | Yes |
 | Session file, JSON, plain or encrypted | Yes | Yes |
@@ -262,33 +163,18 @@ The [formats page](https://ragnar-lothbrok.github.io/answeredbefore/docs/formats
 - **Memory only.** Every page under the same GitHub Pages address shares browser storage, so the page stores nothing there. Saving is a file you download.
 - **Word matching, not a language model.** Each suggestion can be explained by the words that matched, and nothing has to be installed or sent to a service.
 - **A person accepts every answer.** A match is only a similar question. There is no "accept all", and look-alike questions are shown but never placed in the answer box.
-- **Patch the workbook instead of rebuilding it.** Export changes only the answer cells in the original .xlsx, so styles, merged cells and drop-downs survive without a spreadsheet library that understands all of them.
+- **Patch the file instead of rebuilding it.** Export changes only the answer cells in the original .xlsx, so styles, merged cells and drop-downs survive without a spreadsheet library that understands all of them. Word files are handled the same way.
 - **Core code has no browser code.** `src/core/` runs under Node, so file reading, matching and export are tested without a browser.
 - **One small runtime library.** Only fflate, for zip files. Encryption uses the browser's own crypto.
+- **Start with the samples.** An empty page explains little, so the page opens with sample files. They are cleared as soon as one of your own files opens, so the two never mix.
+- **The theme switch stores nothing.** The page follows your system's light or dark setting. The switch is a tick box that turns it around until the page is closed.
 - **Two downloads.** The copy to send holds only answers. Sources and scores go in a separate team copy, because they name other customers' files.
 
 ## Requirements
 
 To use it: a current desktop or mobile browser. It has been checked in Chromium only.
 
-To work on the code: Node.js 20 or newer. Python 3 with openpyxl is needed only to remake the sample files or to run the extra export check, and python-docx only to remake the Word test file.
-
-## Quick start
-
-1. Open the page and press **Try it with sample files**, or start with your own.
-2. Open your past questionnaires (.xlsx, .docx, .csv or .tsv, as many as you like). The page guesses which columns hold the question, answer, comment and date. Check the guess under "Sheets and columns".
-3. Open the new questionnaire.
-4. Go through the questions. Each one shows the past question, the answer, its file, row and date, a score, and the words that matched. Edit the answer if you need to, then accept it.
-5. Download the filled questionnaire.
-
-Nothing counts as answered until you accept it, and there is no "accept all" button.
-
-There are two downloads:
-
-- **To send**: the new questionnaire with your answers. For .xlsx, only the answer and comment cells are changed. Styles, column widths, merged cells, drop-downs and other sheets are copied as they were.
-- **For your team only**: the same file plus a review sheet with the source, score and warnings for each answer. For CSV this is a separate table. It names your other customers' files, so do not send it out.
-
-The sample files are in [`samples/`](samples). The companies in them are invented.
+To work on the code: Node.js 20 or newer. Python 3 with openpyxl and python-docx is needed only to remake the sample files or to run the extra export check.
 
 ## Run it locally
 
@@ -315,7 +201,7 @@ You need Git, Node.js 20 or newer, and Python 3 (used here only as a small web s
    npm run build
    ```
 
-   It prints `dist/index.html 119 KB`. The whole tool is that one file. The samples and the docs pages are put next to it in `dist/`.
+   It prints `dist/index.html 141 KB`. The whole tool is that one file. The samples and the docs pages are put next to it in `dist/`.
 
 4. Serve it:
 
@@ -325,7 +211,7 @@ You need Git, Node.js 20 or newer, and Python 3 (used here only as a small web s
 
    It prints `Serving HTTP on 127.0.0.1 port 4387 (http://127.0.0.1:4387/) ...` and keeps running.
 
-5. Open `http://127.0.0.1:4387/` and press **Try it with sample files**. You should see 19 questions in step 3. The docs pages are at `http://127.0.0.1:4387/docs/`.
+5. Open `http://127.0.0.1:4387/` . The sample files are already open, with 19 questions in step 3. The docs pages are at `http://127.0.0.1:4387/docs/`.
 
 There is no sign-in and no database. You can skip step 4 and open `dist/answeredbefore.html` straight from disk instead.
 
@@ -336,7 +222,7 @@ npm test
 npm run eval
 ```
 
-`npm test` ends with `pass 60` and `fail 0`. `npm run eval` prints the numbers under "Measured results". More checks are listed under [Tests](#tests).
+`npm test` ends with `pass 76` and `fail 0`. `npm run eval` prints the numbers under "Measured results". More checks are listed under [Tests](#tests).
 
 To stop the server, press Ctrl+C in its terminal. After a change in `src/`, run `npm run build` again and reload the page.
 
@@ -404,12 +290,12 @@ Please read these with care:
 - It matches words, not meaning. It can miss a trap that uses wording it does not know, so read both questions before you accept.
 - English only.
 - A two-part question is only recognised when both parts are scopes the tool knows, such as at rest and in transit, or laptops and servers. Other questions that ask two things are matched as one.
-- Word files: only tables are read, and answers are not written back into the Word file. You get a CSV table to copy from. Old .doc files cannot be opened.
+- Word files: only tables are read, with one question per row. An answer is not written into a cell that holds a tick box, a date field, several form fields, a locked or linked field, an old-style form field, a picture, another table or tracked changes. The page lists each one with the reason. Old .doc files cannot be opened.
 - .xls, PDF, web portals and password-protected files cannot be opened.
 - In .xlsx files, an answer is not written into a cell that holds a formula or is merged with the question. The page lists any cell it could not fill.
-- Drop-down lists: an answer is fitted to the list only when one choice clearly matches and the sheet has a comment column for the rest. Otherwise the page tells you the answer is not on the list and writes it as it is. Lists kept in a newer Excel extension format are not seen.
+- Drop-down lists: an answer is fitted to the list only when one choice clearly matches and the sheet has a comment column for the rest. Otherwise the page tells you the answer is not on the list and writes it as it is. A Word drop-down takes nothing but its own choices, so there the cell is left as it was. Lists worked out by a formula, such as INDIRECT, are not seen.
 - For CSV, any cell that a spreadsheet could run as a formula gets an apostrophe in front, including text that starts with a dash. In .xlsx the same text is stored as plain text and marked to stay that way.
-- Checked in Chromium only. Exported .xlsx files were opened with openpyxl. Safari, Firefox and screen readers have not been tested.
+- The whole page was run through by script in Chromium, Firefox and WebKit, the engine in Safari. Exported files were opened in Excel and Word for Mac, and compared with the originals using openpyxl and python-docx. Safari itself, Windows and screen readers have not been tested.
 - It does not check whether an answer is still true.
 
 ## Other tools
@@ -440,19 +326,28 @@ Column choices are made per sheet under "Sheets and columns". Settings are not r
 ## Tests
 
 ```
-npm test        # 60 unit tests: file reading, columns, matching, traps, conflicts, age limits, export, formula injection, session files, answer library, drop-down lists, two-part questions, Word tables, docs
+npm test        # 76 unit tests: file reading, columns, matching, traps, conflicts, age limits, export, formula injection, session files, answer library, drop-down lists, two-part questions, reading and filling Word tables, docs, diagrams
 npm run eval    # the measurements above
 ```
 
-One more check opens exported workbooks with a second library, openpyxl, and compares their layout with the original:
+A second check opens exported Excel and Word files with other libraries and compares their layout with the originals:
 
 ```
-pip install openpyxl==3.1.5
+pip install openpyxl==3.1.5 python-docx==1.1.2
 node test/export-for-check.mjs out
 python3 test/check_export.py out
 ```
 
-The same steps run in GitHub Actions on every push, and the page is published from there after they pass. There is no lint or type-check step; the code is plain JavaScript without a compiler.
+A third one goes through the whole page in three browser engines, including downloads, a Word file and a protected session. It fails on any console error or any request after the page load. The engines are a large download, so this one is run by hand and not in GitHub Actions:
+
+```
+npm run build
+npm install --no-save playwright@1.66.1
+npx playwright install
+node test/browser-check.mjs
+```
+
+The unit tests, the measurements and the second check run in GitHub Actions on every push, and the page is published from there after they pass. There is no lint or type-check step; the code is plain JavaScript without a compiler.
 
 ## Project layout
 
@@ -465,8 +360,10 @@ The same steps run in GitHub Actions on every push, and the page is published fr
 | `scripts/make_docx_fixture.py` | Makes the Word file used by the tests |
 | `samples/` | Three questionnaires for invented companies |
 | `eval/` | The test questions and the script that measures match quality |
-| `test/` | Unit tests and the openpyxl check |
-| `docs/` | The overview and formats pages, plain HTML |
+| `scripts/make_diagrams.mjs` | Makes the draw.io file and the pictures in `docs/diagrams/` |
+| `test/` | Unit tests, the check with other libraries and the browser check |
+| `src/site/` | `robots.txt` and `sitemap.xml` for the published site |
+| `docs/` | The overview and formats pages, plain HTML, with the diagrams and screenshots. `docs/theme.css` holds the colours, type and spacing for the docs and the tool |
 
 The only runtime library is [fflate](https://github.com/101arrowz/fflate) (MIT), used for zip files. It is built into the page.
 
@@ -488,9 +385,8 @@ These choices were made while building the features above. Each one is easy to c
 | How the protection is described | "Encrypted if you give a passphrase", plus "only as good as the passphrase" and "cannot be recovered" | No stronger claim than the method supports |
 | Fitting to a drop-down list | Only when exactly one choice matches and there is a comment column for the rest | Never drops detail, never picks between two choices that both mean yes |
 | Two-part questions | Shown with a "copy all parts" button, never placed in the answer box for you | A joined answer is new text that nobody has reviewed |
-| Word files | Read tables only. Export a CSV table instead of filling the Word file | Writing into Word layouts reliably is a larger job. See below |
-
-Not built: writing answers back into a Word file. Reading works, but filling tables in place needs the same cell-by-cell care that the Excel export has, plus checks in Word itself, which was not available here.
+| Word cells that are hard to fill | Left alone and listed with the reason, never overwritten | A lost tick box, picture or tracked change is worse than an empty cell |
+| Word table without an answer column | A new "Answer" column is added and the others get a quarter narrower | The table stays as wide as it was |
 
 ## Contributing
 

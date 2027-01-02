@@ -70,12 +70,13 @@ export function looksLikeHeading(row, questionColumn) {
     && row.every((v, c) => c === questionColumn || !v.trim() || v.trim() === text || /^[\d.]+$/.test(v.trim()));
 }
 
-/** The choices of the drop-down list on a cell, or null when it has none. */
-export function optionsAt(sheet, r, c) {
+function listAt(sheet, r, c) {
   if (c < 0) return null;
   const list = (sheet.lists || []).find((l) => l.ranges.some(({ a, b }) => r >= a.r && r <= b.r && c >= a.c && c <= b.c));
-  return list ? list.values : null;
+  return list || null;
 }
+/** The choices of a drop-down list in this cell, or null. */
+export const optionsAt = (sheet, r, c) => listAt(sheet, r, c)?.values ?? null;
 
 const at = (row, c) => (c >= 0 ? (row[c] ?? '').trim() : '');
 
@@ -99,7 +100,7 @@ export function readQuestions(sheet, sheetIndex, map, { includeHeadings = false 
   sheet.rows.forEach((row, r) => {
     const text = at(row, map.question);
     if (r <= map.headerRow || !text) return;
-    const item = { id: `${sheetIndex}:${r}`, sheet: sheetIndex, sheetName: sheet.name, row: r, question: text, existing: at(row, map.answer), options: optionsAt(sheet, r, map.answer), hasComment: map.comment >= 0 };
+    const item = { id: `${sheetIndex}:${r}`, sheet: sheetIndex, sheetName: sheet.name, row: r, question: text, existing: at(row, map.answer), options: optionsAt(sheet, r, map.answer), listOnly: !!listAt(sheet, r, map.answer)?.only, hasComment: map.comment >= 0 };
     if (!includeHeadings && looksLikeHeading(row, map.question)) headings.push(item); else questions.push(item);
   });
   return { questions, headings };

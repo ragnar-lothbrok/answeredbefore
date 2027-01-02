@@ -24,7 +24,7 @@ export function attr(attrs, name) {
   const m = attrs.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
   return m ? unescapeXml(m[1] ?? m[2]) : undefined;
 }
-function unescapeXml(s) {
+export function unescapeXml(s) {
   if (!s.includes('&')) return s;
   return s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, h, d, n) => {
     if (h || d) { const c = parseInt(h || d, h ? 16 : 10); return c <= 0x10ffff ? String.fromCodePoint(c) : ''; }
@@ -33,8 +33,8 @@ function unescapeXml(s) {
 }
 export const cellText = (s) => unescapeXml(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, t) => escapeXml(t)))
   .replace(/_x([0-9A-F]{4})_/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\r\n?/g, '\n');
-const legal = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
-const escapeXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const legal = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
+export const escapeXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const writeText = (s) => escapeXml(legal(String(s).replace(/\r\n?/g, '\n')).replace(/_(?=x[0-9A-F]{4}_)/gi, '_x005F_'));
 
 export function columnName(i) { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }
@@ -106,8 +106,14 @@ function scanSheet(xml) {
       if (t.name === 'worksheet' && !t.close) prefix = t.prefix;
       else if (t.name === 'sheetData' && !t.close) { inside = !t.self; if (t.self) sheetDataEnd = t.end; }
       else if (t.name === 'mergeCell' && !t.close) { const [a, b] = (attr(t.attrs, 'ref') || '').split(':').map(parseRef); if (a && b) merges.push({ a, b }); }
-      else if (t.name === 'dataValidation') list = !t.close && !t.self && attr(t.attrs, 'type') === 'list' ? { sqref: attr(t.attrs, 'sqref') || '' } : null;
-      else if (t.name === 'formula1' && list && !t.self) { if (t.close) { list.formula = unescapeXml(xml.slice(list.open, t.start)); lists.push(list); } else list.open = t.end; }
+      else if (t.name === 'dataValidation') {
+        if (t.close) { if (list?.formula && list.sqref) lists.push(list); list = null; } else list = !t.self && attr(t.attrs, 'type') === 'list' ? { sqref: attr(t.attrs, 'sqref') || '' } : null;
+      } else if (list && !t.self && (t.name === 'formula1' || t.name === 'f' || t.name === 'sqref')) {
+        // Newer Excel files keep some lists in an extension, with the formula and the cells in elements of their own.
+        if (!t.close) list.open = t.end;
+        else if (t.name === 'sqref') list.sqref = xml.slice(list.open, t.start).trim();
+        else if (list.formula === undefined) list.formula = unescapeXml(xml.slice(list.open, t.start)).trim();
+      }
       else if (t.name === 'col' && !t.close && attr(t.attrs, 'style')) columnStyles.push({ min: Number(attr(t.attrs, 'min')) - 1, max: Number(attr(t.attrs, 'max')) - 1, style: attr(t.attrs, 'style') });
       continue;
     }
@@ -135,9 +141,13 @@ function scanSheet(xml) {
   return { rows, merges, columnStyles, lists, prefix, sheetDataEnd };
 }
 
-function listValues(formula, sheet, sheets) {
+function listValues(formula, sheet, sheets, names, depth = 0) {
   if (formula.startsWith('"')) return formula.replace(/^"|"$/g, '').replace(/""/g, '"').split(',').map((v) => v.trim()).filter(Boolean);
-  const m = /^=?(?:(?:'((?:[^']|'')+)'|([^'!:]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(formula);
+  const named = names.get(`${sheets.indexOf(sheet)}:${formula.replace(/^=/, '').toLowerCase()}`) ?? names.get(formula.replace(/^=/, '').toLowerCase());
+  if (named !== undefined) return depth > 3 ? [] : listValues(named, sheet, sheets, names, depth + 1);
+  // A whole column, such as Lists!$A:$A, is read from its first row down.
+  const ref = formula.replace(/(^|!|=)\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/, (x, lead, from, to) => `${lead}${from}1:${to}1048576`);
+  const m = /^=?(?:(?:'((?:[^']|'')+)'|([^'!:]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(ref);
   if (!m) return [];
   const name = m[1] ? m[1].replace(/''/g, "'") : m[2];
   const from = name ? sheets.find((s) => s.name === name) : sheet;
@@ -158,8 +168,12 @@ export function readXlsx(bytes) {
   const part = (suffix) => { const x = rels.list.find((y) => y.type.endsWith(suffix)); return x && files[x.target] ? decodeText(files[x.target]) : ''; };
   const strings = readSharedStrings(part('/sharedStrings'));
   const dateStyles = readDateStyles(part('/styles'));
-  let date1904 = false; const sheets = [];
+  let date1904 = false; const sheets = []; const names = new Map(); let defined = null;
   for (const t of tags(workbookXml)) {
+    if (t.name === 'definedName' && !t.self) {
+      if (!t.close) { const local = attr(t.attrs, 'localSheetId'); defined = { key: `${local === undefined ? '' : `${local}:`}${(attr(t.attrs, 'name') || '').toLowerCase()}`, open: t.end }; }
+      else if (defined) { names.set(defined.key, unescapeXml(workbookXml.slice(defined.open, t.start)).trim()); defined = null; }
+    }
     if (t.close) continue;
     if (t.name === 'workbookPr') date1904 = /^(1|true)$/.test(attr(t.attrs, 'date1904') || '');
     if (t.name !== 'sheet') continue;
@@ -193,7 +207,7 @@ export function readXlsx(bytes) {
   for (const sheet of sheets) {
     sheet.lists = [];
     for (const raw of sheet.rawLists) {
-      const values = listValues(raw.formula.trim(), sheet, sheets);
+      const values = listValues(raw.formula, sheet, sheets, names);
       const ranges = raw.sqref.split(/\s+/).map((r) => { const [a, b = a] = r.split(':').map(parseRef); return a && b ? { a, b } : null; }).filter(Boolean);
       if (values.length && ranges.length) sheet.lists.push({ ranges, values });
     }
@@ -267,7 +281,7 @@ export function patchXlsx(bytes, edits, { review = null, reviewName = 'Answer re
   if (textStyles.changed) files[stylesPath] = strToU8(asUtf8(textStyles.xml()));
   return { bytes: zipSync(files, { level: 6 }), skipped };
 }
-const asUtf8 = (xml) => xml.replace(/^\ufeff/, '').replace(/^(<\?xml[^>]*encoding=["'])[^"']+/, '$1UTF-8');
+export const asUtf8 = (xml) => xml.replace(/^\ufeff/, '').replace(/^(<\?xml[^>]*encoding=["'])[^"']+/, '$1UTF-8');
 
 function inlineCell(p, column, row, text, style) {
   const s = style !== undefined && style !== null ? ` s="${style}"` : '';

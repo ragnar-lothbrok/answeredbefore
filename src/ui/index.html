@@ -5,15 +5,55 @@
 <meta http-equiv="Content-Security-Policy" content="%CSP%">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
-<title>answeredbefore: reuse your past security questionnaire answers</title>
-<meta name="description" content="Fill a new security questionnaire from answers you have already given. Runs in your browser, sends nothing, and shows why each answer was suggested.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23124e57'/%3E%3Cpath d='M8 11h16M8 16h9M15 22l3 3 6-7' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Security questionnaire tool that reuses past answers</title>
+<meta name="description" content="Fill in a new security questionnaire from ones you already answered. Free, works in your browser with Excel, Word and CSV, and uploads nothing.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/answeredbefore/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="answeredbefore">
+<meta property="og:title" content="Security questionnaire tool that reuses past answers">
+<meta property="og:description" content="Fill in a new security questionnaire from ones you already answered. Free, works in your browser with Excel, Word and CSV, and uploads nothing.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/answeredbefore/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A new security question on an index card, with its past answer and a row of stamps that shows how well it matches">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Security questionnaire tool that reuses past answers">
+<meta name="twitter:description" content="Fill in a new security questionnaire from ones you already answered, in your browser, with nothing uploaded.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png">
+<link rel="icon" href="%ICON%">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"answeredbefore","url":"https://ragnar-lothbrok.github.io/answeredbefore/","description":"Fills in a new security questionnaire from questionnaires you have already answered, in the browser, without uploading files.","applicationCategory":"BusinessApplication","operatingSystem":"Any, in a web browser","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","image":"https://ragnar-lothbrok.github.io/answeredbefore/docs/screenshots/social.png","featureList":["Reads Excel, Word, CSV and TSV questionnaires","Suggests past answers with the source and the matched words","Flags opposite questions, different numbers and different scope","Writes accepted answers into the original file"]}</script>
 <style>%CSS%</style>
 </head>
 <body>
-<div id="app"><noscript><p>This page needs JavaScript to read your files. It runs only in your browser.</p></noscript></div>
+<header class="mast"><div class="wrap">
+<nav aria-label="Site"><span class="brand">answeredbefore</span><a href="https://ragnar-lothbrok.github.io/answeredbefore/docs/">How it works</a><a href="https://github.com/ragnar-lothbrok/answeredbefore" rel="noreferrer">Source code</a><label class="theme"><input type="checkbox" id="theme" role="switch">Switch light and dark</label></nav>
+<h1>Fill in a security questionnaire from your past answers</h1>
+<p class="lead">You have answered this before. See the old question, the old answer and why they match, then decide.</p>
+</div></header>
+<main>
+<div id="app" class="wrap"><noscript><p>This page needs JavaScript to read your files. It runs only in your browser.</p></noscript></div>
+<div class="about"><div class="wrap">
+<div><h2>What it does</h2>
+<p>answeredbefore helps you complete a customer's security questionnaire, vendor risk assessment or due diligence spreadsheet by reusing answers you already wrote. It compares each new question with your past ones, shows the closest match with its file, row and date, and writes the answers you accept into the new file.</p>
+<p>It warns you when two questions only look alike: one asks the opposite, names another number, or covers contractors instead of employees.</p></div>
+<div><h2>Who it is for</h2>
+<p>Security, sales engineering and founding teams who answer the same questions again and again by copying from old spreadsheets, and who would rather not upload those spreadsheets to an outside service.</p>
+<p>It reuses your answers. It does not write new ones from your policies.</p></div>
+<div class="wide"><h2>How to use it</h2>
+<ol><li>Open the questionnaires you have already answered, in Excel, Word, CSV or TSV format.</li><li>Open the new questionnaire.</li><li>Read each suggested answer next to both questions. Accept it, edit it or write your own.</li><li>Download the new file with your answers in place. Keep the answer library for next time.</li></ol></div>
+<div class="wide"><h2>Questions people ask</h2><div class="faq">
+<div><h3>Are my files uploaded anywhere?</h3><p>No. They are read inside this browser tab and kept in memory only. The page's security policy blocks it from sending anything, and closing the tab clears everything.</p></div>
+<div><h3>Which questionnaires does it work with?</h3><p>Any questionnaire laid out as a table with one question per row, in .xlsx, .docx, .csv or .tsv format. PDF files, web portals and password-protected files cannot be opened.</p></div>
+<div><h3>How does it find a matching answer?</h3><p>It compares words. Rare words count for more, and a list you can edit says which words mean the same, such as MFA and multi-factor authentication. You see every word that matched.</p></div>
+<div><h3>Will my Excel or Word file keep its layout?</h3><p>Yes. Only the answer and comment cells are changed. A cell that cannot be filled safely is left alone and listed with the reason.</p></div>
+<div><h3>Can I use it offline?</h3><p>Yes. The whole tool is one HTML file. Download it, turn your network off and open it from your disk. It is free and open source under the MIT licence.</p></div>
+</div></div>
+</div></div>
+</main>
+<footer><div class="wrap"><p>Suggestions come from matching words, not from understanding them. A match can be wrong, and a trap can be missed. <a href="https://github.com/ragnar-lothbrok/answeredbefore#measured-results" rel="noreferrer">Measured results and limits</a>.</p></div></footer>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
+<div id="busy" hidden>Opening files and comparing answers…</div>
 <script>%JS%</script>
 </body>
 </html>
